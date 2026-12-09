@@ -54,7 +54,9 @@ class UserRepository(Protocol):
 class PasswordHasher(Protocol):
     def hash(self, password: str) -> str: ...
 
-    def verify(self, password: str, password_hash: str) -> bool: ...
+    def verify(self, password: str, password_hash: str | None) -> bool:
+        """Verify a real hash; None performs equivalent work and always rejects."""
+        ...
 
 
 class InvalidCredentialsError(Exception):

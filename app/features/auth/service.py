@@ -54,15 +54,13 @@ class AuthService:
 
         credentials = self.user_repository.get_credentials_by_email(email)
 
-        if credentials is None:
-            raise InvalidCredentialsError()
-
+        # Do comparable password verification work even when the account is absent.
         password_matches = self.password_hasher.verify(
             password,
-            credentials.password_hash,
+            credentials.password_hash if credentials is not None else None,
         )
 
-        if not password_matches:
+        if credentials is None or not password_matches:
             raise InvalidCredentialsError()
 
         return credentials.user_id
