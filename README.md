@@ -2,7 +2,7 @@
 
 Backend REST API cho người chơi cầu lông. Người chơi tìm sân và kèo theo quận, xin vào kèo và chờ host duyệt. Ai chưa chọn được kèo gửi nhu cầu để nhận gợi ý nhóm 2 hoặc 4 người.
 
-Pha 1 của bài tập lớn môn Kiến trúc phần mềm (UET): backend cơ bản, không có frontend. Python 3.11+, FastAPI, Pydantic, SQLAlchemy 2, SQLite, Docker.
+Backend MatchMate cho Pha 2 của bài tập lớn INT3105 — Kiến trúc phần mềm (UET). Repository này cung cấp backend REST API; frontend được phát triển riêng. Python 3.11+, FastAPI, Pydantic, SQLAlchemy 2, SQLite, Docker.
 
 ## API
 

@@ -76,7 +76,7 @@ def run_demo(base_url: str, step: bool) -> None:
     start = (datetime.now(timezone.utc) + timedelta(days=1)).replace(microsecond=0)
     game = {
         "venue_id": venue["id"],
-        "title": "Kèo demo Phase 1",
+        "title": "Kèo demo Phase 2",
         "play_type": "SINGLES",
         "starts_at": start.isoformat(),
         "ends_at": (start + timedelta(hours=2)).isoformat(),

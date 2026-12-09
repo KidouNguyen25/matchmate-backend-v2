@@ -59,6 +59,6 @@ Ràng buộc do DB giữ:
 - `uq_participations_active`: mỗi người chỉ có một lượt `PENDING` hoặc `ACCEPTED` trong một kèo. Lượt đã `REJECTED` hoặc `CANCELLED` vẫn được giữ.
 - `uq_matching_requests_active_user`: mỗi người chỉ có một nhu cầu matching `ACTIVE`.
 
-## Chưa làm trong Pha 1
+## Ngoài phạm vi backend Pha 2
 
 Frontend hoàn chỉnh, chat và thông báo, đặt sân thật, thanh toán, xác minh trình độ, tìm theo GPS. Tra cứu theo quận (`district_code`).
