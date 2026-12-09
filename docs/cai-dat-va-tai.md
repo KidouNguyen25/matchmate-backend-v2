@@ -41,6 +41,13 @@ python -m uvicorn app.main:app --reload --no-access-log
 | `JWT_SECRET_KEY` | không có | Bắt buộc, ít nhất 32 byte |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | 60 | Thời hạn token |
 | `SQLITE_BUSY_TIMEOUT_MS` | 5000 | Thời gian chờ khóa ghi |
+| `CORS_ALLOWED_ORIGINS` | Rỗng (tắt CORS) | Danh sách origin HTTP(S) chính xác, phân cách bằng dấu phẩy |
+
+### Kết nối frontend qua trình duyệt
+
+Đặt `CORS_ALLOWED_ORIGINS` trong `.env` hoặc biến môi trường của tiến trình, ví dụ `http://localhost:5173` cho frontend local; chỉ dùng ví dụ này nếu frontend thực sự chạy ở origin đó. Docker Compose chuyển biến này vào container. Khi triển khai, thay bằng origin HTTPS chính thức do nhóm frontend xác nhận. Không dùng `*`, URL có path/query/fragment hoặc dấu `/` cuối. Khởi động lại API sau khi đổi cấu hình.
+
+Frontend gửi `Authorization: Bearer <token>` và `Content-Type: application/json`; CORS cho phép GET/POST/DELETE và các header trên, không bật cookie credentials. Các header `X-Request-ID`, `Retry-After`, `WWW-Authenticate` được expose cho browser. CORS không thay thế kiểm tra JWT/ownership. Không cấu hình origin đồng nghĩa không cấp quyền đọc API từ trình duyệt cross-origin.
 
 ## Demo
 

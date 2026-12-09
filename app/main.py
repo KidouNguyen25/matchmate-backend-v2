@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 
+from app.api.cors import configure_cors
 from app.api.error_handlers import register_error_handlers
 from app.features.auth.dependencies import (
     provide_login_service,
@@ -15,27 +16,34 @@ from app.features.discovery.router import create_discovery_router
 from app.features.sessions.participation_router import router as participation_router
 from app.features.sessions.session_router import router as session_router
 
-app = FastAPI(
-    title="MatchMate",
-    version="0.0.1",
-    description="MatchMate Phase 1 backend.",
-)
-app.add_middleware(JwtMiddleware)
 
-register_error_handlers(app)
-
-app.include_router(create_auth_router(provide_registration_service))
-app.include_router(
-    create_login_router(
-        provide_login_service,
-        provide_token_issuer,
+def create_app() -> FastAPI:
+    application = FastAPI(
+        title="MatchMate",
+        version="0.0.1",
+        description="MatchMate Phase 2 backend.",
     )
-)
-app.include_router(create_discovery_router(provide_discovery_service))
-app.include_router(session_router)
-app.include_router(participation_router)
+    application.add_middleware(JwtMiddleware)
+    configure_cors(application)
+
+    register_error_handlers(application)
+
+    application.include_router(create_auth_router(provide_registration_service))
+    application.include_router(
+        create_login_router(
+            provide_login_service,
+            provide_token_issuer,
+        )
+    )
+    application.include_router(create_discovery_router(provide_discovery_service))
+    application.include_router(session_router)
+    application.include_router(participation_router)
+
+    @application.get("/health", tags=["Technical"], summary="Application liveness")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return application
 
 
-@app.get("/health", tags=["Technical"], summary="Application liveness")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+app = create_app()
