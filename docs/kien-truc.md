@@ -32,7 +32,7 @@ Ba tầng: router (API), service (nghiệp vụ), repository (truy cập dữ li
 
 - Thao tác ghi mở bằng `BEGIN IMMEDIATE`, đọc đồng hồ sau khi có khóa. Các bước kiểm tra và ghi dùng chung một connection, commit một lần. Lỗi thì rollback.
 - Thao tác đọc mở bằng `BEGIN` để cả request nhìn cùng một snapshot.
-- SQLite chỉ có một writer. Chờ khóa quá `SQLITE_BUSY_TIMEOUT_MS` (mặc định 5000) thì trả `503 DATABASE_BUSY`.
+- SQLite chỉ có một writer. Chờ khóa quá `SQLITE_BUSY_TIMEOUT_MS` (mặc định 5000) hoặc hết kết nối trong pool quá `DB_POOL_TIMEOUT` thì trả `503 DATABASE_BUSY`.
 
 Đăng ký và tạo kèo mở transaction ghi ngay trong dependency, trước khi Pydantic kiểm body. Body sai vẫn không ghi gì, nhưng khi DB đang bận, client nhận 503 thay vì 422.
 

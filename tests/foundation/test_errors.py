@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy.exc import DBAPIError, OperationalError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from app.db.errors import is_database_busy
 from app.db.session import create_db_engine
@@ -57,3 +58,8 @@ def test_recognizes_real_write_lock_timeout(tmp_path: Path) -> None:
             first.rollback()
     finally:
         engine.dispose()
+
+
+def test_recognizes_pool_timeout_error() -> None:
+    """TimeoutError từ SQLAlchemy connection pool được coi là DB bận."""
+    assert is_database_busy(SQLAlchemyTimeoutError("QueuePool limit reached")) is True
