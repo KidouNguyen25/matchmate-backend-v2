@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, status
 
 from app.api.schemas import ErrorResponse
 from app.features.auth.contracts import TokenIssuer
+from app.features.auth.rate_limit import auth_rate_limit
 from app.features.auth.schemas import LoginRequest, RegisterRequest, TokenData, UserSelf
 from app.features.auth.service import AuthService
 
@@ -17,6 +18,7 @@ def create_auth_router(
         "/register",
         response_model=UserSelf,
         status_code=status.HTTP_201_CREATED,
+        dependencies=[Depends(auth_rate_limit("register"))],
         responses={
             409: {
                 "model": ErrorResponse,
@@ -25,6 +27,16 @@ def create_auth_router(
             422: {
                 "model": ErrorResponse,
                 "description": "VALIDATION_ERROR: dữ liệu không hợp lệ",
+            },
+            429: {
+                "model": ErrorResponse,
+                "description": "RATE_LIMITED: vượt giới hạn tần suất theo IP",
+                "headers": {
+                    "Retry-After": {
+                        "description": "Số giây chờ trước khi thử lại",
+                        "schema": {"type": "integer", "example": 30},
+                    }
+                },
             },
             503: {
                 "model": ErrorResponse,
@@ -72,9 +84,20 @@ def create_login_router(
     @router.post(
         "/login",
         response_model=TokenData,
+        dependencies=[Depends(auth_rate_limit("login"))],
         responses={
             401: {"model": ErrorResponse, "description": "INVALID_CREDENTIALS"},
             422: {"model": ErrorResponse, "description": "VALIDATION_ERROR"},
+            429: {
+                "model": ErrorResponse,
+                "description": "RATE_LIMITED: vượt giới hạn tần suất theo IP",
+                "headers": {
+                    "Retry-After": {
+                        "description": "Số giây chờ trước khi thử lại",
+                        "schema": {"type": "integer", "example": 30},
+                    }
+                },
+            },
             503: {"model": ErrorResponse, "description": "DATABASE_BUSY"},
         },
     )

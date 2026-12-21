@@ -54,6 +54,25 @@
               }
             }
           },
+          "429": {
+            "description": "RATE_LIMITED: vượt giới hạn tần suất theo IP",
+            "headers": {
+              "Retry-After": {
+                "description": "Số giây chờ trước khi thử lại",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
             "description": "DATABASE_BUSY: hết thời gian chờ khóa DB",
             "headers": {
@@ -116,6 +135,25 @@
           },
           "422": {
             "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED: vượt giới hạn tần suất theo IP",
+            "headers": {
+              "Retry-After": {
+                "description": "Số giây chờ trước khi thử lại",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1423,6 +1461,7 @@
           },
           "password": {
             "type": "string",
+            "maxLength": 128,
             "title": "Password"
           }
         },

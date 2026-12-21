@@ -44,7 +44,7 @@ class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: EmailStr
-    password: str = Field(strict=True)
+    password: str = Field(strict=True, max_length=128)
 
     @field_validator("email", mode="before")
     @classmethod
