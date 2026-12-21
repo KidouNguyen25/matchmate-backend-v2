@@ -87,42 +87,48 @@ def test_invalid_admission_settings_stop_startup(
         create_auth_admission()
 
 
-class SlowHasher:
-    def hash(self, password: str) -> str:
-        time.sleep(0.6)
-        return f"slow:{password}"
+def test_login_burst_isolated_from_reads(client, monkeypatch, game_data, auth_headers) -> None:
+    entered = threading.Event()
+    release = threading.Event()
 
-    def verify(self, password: str, password_hash: str | None) -> bool:
-        time.sleep(0.6)
-        return False
+    class BlockingHasher(dependencies.Argon2PasswordHasher):
+        def verify(self, password: str, password_hash: str | None) -> bool:
+            result = super().verify(password, password_hash)
+            # Keep the worker occupied until both read endpoints have responded.
+            entered.set()
+            assert release.wait(10)
+            return result
 
-
-def test_login_burst_returns_503_while_health_stays_fast(client, monkeypatch) -> None:
-    monkeypatch.setattr(dependencies, "Argon2PasswordHasher", SlowHasher)
+    monkeypatch.setattr(dependencies, "Argon2PasswordHasher", BlockingHasher)
     monkeypatch.setenv("AUTH_RATE_LIMIT_PER_MINUTE", "0")
-    client.app.state.auth_limiter = None
-    admission = AuthAdmission(concurrency=1, max_waiting=0, queue_timeout=0.1)
-    client.app.state.auth_admission = admission
+    monkeypatch.setattr(client.app.state, "auth_limiter", None)
+    admission = AuthAdmission(concurrency=1, max_waiting=0)
+    monkeypatch.setattr(client.app.state, "auth_admission", admission)
     body = {"email": "nobody@example.com", "password": "whatever-password"}
+    headers = auth_headers(game_data["host"])
+    paths = {route.path for route in client.app.routes if hasattr(route, "path")}
+    health_path = "/health/live" if "/health/live" in paths else "/health"
 
     try:
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=5) as pool:
             first = pool.submit(client.post, "/auth/login", json=body)
-            time.sleep(0.2)
-            others = [pool.submit(client.post, "/auth/login", json=body) for _ in range(3)]
-
-            started = time.perf_counter()
-            health = client.get("/health")
-            health_seconds = time.perf_counter() - started
-
-            statuses = [r.result().status_code for r in others]
-            overloaded = [r.result() for r in others]
-            assert first.result().status_code == 401
+            try:
+                assert entered.wait(5)
+                # Exceed the default IP budget to prove that only the bulkhead rejects requests.
+                burst = [pool.submit(client.post, "/auth/login", json=body) for _ in range(24)]
+                started = time.perf_counter()
+                assert client.get(health_path).status_code == 200
+                assert client.get("/sessions", headers=headers).status_code == 200
+                assert time.perf_counter() - started < 1
+                for task in burst:
+                    response = task.result(timeout=5)
+                    assert response.status_code == 503
+                    assert response.json()["error"]["code"] == "AUTH_OVERLOADED"
+                    assert response.headers["Retry-After"] == "1"
+                assert not first.done()
+            finally:
+                release.set()
+            assert first.result(timeout=5).status_code == 401
+            assert client.post("/auth/login", json=body).status_code == 401
     finally:
         admission.shutdown()
-
-    assert health.status_code == 200
-    assert health_seconds < 0.4
-    assert statuses == [503, 503, 503]
-    assert overloaded[0].json()["error"]["code"] == "AUTH_OVERLOADED"
-    assert overloaded[0].headers["Retry-After"] == "1"
