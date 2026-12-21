@@ -59,6 +59,7 @@ Ràng buộc do DB giữ:
 - `CHECK` cho enum, giờ bắt đầu trước giờ kết thúc, phí không âm.
 - `uq_participations_active`: mỗi người chỉ có một lượt `PENDING` hoặc `ACCEPTED` trong một kèo. Lượt đã `REJECTED` hoặc `CANCELLED` vẫn được giữ.
 - `uq_matching_requests_active_user`: mỗi người chỉ có một nhu cầu matching `ACTIVE`.
+- `sessions`: đánh index `(status, starts_at)`, `(host_user_id, starts_at)` và `(venue_id, status, starts_at)` phục vụ lọc và sắp xếp `ORDER BY starts_at, id`.
 - `idempotency_keys`: lưu `key`, `request_hash` (SHA-256), `response_status`, `response_body`, mặc định hết hạn sau 24 giờ (`expires_at`).
 
 ## Chưa làm trong Pha 1

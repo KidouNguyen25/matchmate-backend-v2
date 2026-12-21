@@ -523,3 +523,67 @@ def test_idempotency_key_rejects_missing_user_reference(db_engine: Engine) -> No
             session.flush()
         assert caught.value.orig.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
         session.rollback()
+
+
+def test_sessions_indexes_are_used_by_query_plan(db_engine: Engine) -> None:
+    """Bảng sessions có đủ index và EXPLAIN QUERY PLAN không SCAN hay TEMP B-TREE."""
+    indexes = {
+        index["name"]: index["column_names"] for index in inspect(db_engine).get_indexes("sessions")
+    }
+    assert indexes == {
+        "ix_sessions_status_starts_at": ["status", "starts_at"],
+        "ix_sessions_host_starts_at": ["host_user_id", "starts_at"],
+        "ix_sessions_venue_status_starts_at": ["venue_id", "status", "starts_at"],
+    }
+
+    cases = [
+        (
+            "ix_sessions_status_starts_at",
+            """
+            EXPLAIN QUERY PLAN
+            SELECT s.id FROM sessions s
+            JOIN venues v ON v.id = s.venue_id
+            JOIN users u ON u.id = s.host_user_id
+            WHERE s.status = 'OPEN'
+              AND s.starts_at > '2030-11-01T10:00:00.000000Z'
+              AND v.is_active = 1
+            ORDER BY s.starts_at, s.id
+            LIMIT 20 OFFSET 0
+            """,
+        ),
+        (
+            "ix_sessions_host_starts_at",
+            """
+            EXPLAIN QUERY PLAN
+            SELECT s.id FROM sessions s
+            JOIN venues v ON v.id = s.venue_id
+            JOIN users u ON u.id = s.host_user_id
+            WHERE s.host_user_id = 1
+            ORDER BY s.starts_at, s.id
+            LIMIT 20 OFFSET 0
+            """,
+        ),
+        (
+            "ix_sessions_venue_status_starts_at",
+            """
+            EXPLAIN QUERY PLAN
+            SELECT s.id FROM sessions s
+            JOIN venues v ON v.id = s.venue_id
+            JOIN users u ON u.id = s.host_user_id
+            WHERE s.status = 'OPEN'
+              AND s.starts_at > '2030-11-01T10:00:00.000000Z'
+              AND v.is_active = 1
+              AND s.venue_id = 1
+            ORDER BY s.starts_at, s.id
+            LIMIT 20 OFFSET 0
+            """,
+        ),
+    ]
+
+    with db_engine.connect() as connection:
+        for expected_index, sql in cases:
+            plan = [row[3] for row in connection.exec_driver_sql(sql).all()]
+            plan_text = "\n".join(plan)
+            assert expected_index in plan_text, plan_text
+            assert "SCAN s" not in plan_text, plan_text
+            assert "USE TEMP B-TREE FOR ORDER BY" not in plan_text, plan_text

@@ -117,6 +117,23 @@ class SessionModel(Base):
             "OR (status = 'CANCELLED' AND cancelled_at IS NOT NULL)",
             name="ck_sessions_cancelled_at",
         ),
+        # Index theo EXPLAIN QUERY PLAN cho truy vấn danh sách kèo (tránh SCAN và TEMP B-TREE).
+        Index(
+            "ix_sessions_status_starts_at",
+            "status",
+            "starts_at",
+        ),
+        Index(
+            "ix_sessions_host_starts_at",
+            "host_user_id",
+            "starts_at",
+        ),
+        Index(
+            "ix_sessions_venue_status_starts_at",
+            "venue_id",
+            "status",
+            "starts_at",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
