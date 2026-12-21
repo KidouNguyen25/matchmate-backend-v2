@@ -48,9 +48,10 @@ erDiagram
     sessions ||--o{ participations : "session_id"
     users ||--o{ matching_requests : "user_id"
     venues ||--o{ matching_requests : "venue_id"
+    users ||--o{ idempotency_keys : "user_id"
 ```
 
-Năm bảng: `users`, `venues`, `sessions`, `participations`, `matching_requests`. Cột đầy đủ ở `app/db/models.py`. Giờ lưu UTC dạng TEXT. Số chỗ của kèo không có cột riêng, được đếm từ các lượt `ACCEPTED`.
+Sáu bảng: `users`, `venues`, `sessions`, `participations`, `matching_requests`, `idempotency_keys`. Cột đầy đủ ở `app/db/models.py`. Giờ lưu UTC dạng TEXT. Số chỗ của kèo không có cột riêng, được đếm từ các lượt `ACCEPTED`.
 
 Ràng buộc do DB giữ:
 
@@ -58,6 +59,7 @@ Ràng buộc do DB giữ:
 - `CHECK` cho enum, giờ bắt đầu trước giờ kết thúc, phí không âm.
 - `uq_participations_active`: mỗi người chỉ có một lượt `PENDING` hoặc `ACCEPTED` trong một kèo. Lượt đã `REJECTED` hoặc `CANCELLED` vẫn được giữ.
 - `uq_matching_requests_active_user`: mỗi người chỉ có một nhu cầu matching `ACTIVE`.
+- `idempotency_keys`: lưu `key`, `request_hash` (SHA-256), `response_status`, `response_body`, mặc định hết hạn sau 24 giờ (`expires_at`).
 
 ## Chưa làm trong Pha 1
 

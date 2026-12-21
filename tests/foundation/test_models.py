@@ -9,6 +9,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db.base import Base
 from app.db.models import (
+    IDEMPOTENCY_KEY_TTL,
+    IdempotencyKeyModel,
     MatchingRequestModel,
     ParticipationModel,
     SessionModel,
@@ -29,8 +31,8 @@ def db_engine(tmp_path: Path) -> Iterator[Engine]:
         engine.dispose()
 
 
-def test_creates_five_tables(db_engine: Engine) -> None:
-    """Các model phải tạo được đủ năm bảng trên SQLite."""
+def test_creates_all_tables(db_engine: Engine) -> None:
+    """Các model phải tạo được đủ sáu bảng trên SQLite."""
     tables = inspect(db_engine).get_table_names()
 
     assert set(tables) == {
@@ -39,6 +41,7 @@ def test_creates_five_tables(db_engine: Engine) -> None:
         "sessions",
         "participations",
         "matching_requests",
+        "idempotency_keys",
     }
 
 
@@ -351,3 +354,172 @@ def test_allows_rejoin_after_closed_participation(
 
         assert len(records) == 2
         assert {record.status for record in records} == {old_status, "PENDING"}
+
+
+def test_idempotency_key_round_trip_defaults_to_24h_expiry(
+    db_engine: Engine,
+    session_data: tuple[int, int],
+) -> None:
+    """Lưu key, hash body, response và tự đặt expires_at sau 24 giờ."""
+    player_id, _ = session_data
+    factory = create_session_factory(db_engine)
+    now = datetime(2030, 11, 1, 10, 0, tzinfo=timezone.utc)
+    body_hash = "a" * 64
+
+    with factory() as session:
+        record = IdempotencyKeyModel(
+            key="idem-key-001",
+            user_id=player_id,
+            method="POST",
+            path="/participations",
+            request_hash=body_hash,
+            response_status=201,
+            response_body='{"id": 10, "status": "PENDING"}',
+            created_at=now,
+        )
+        session.add(record)
+        session.commit()
+        record_id = record.id
+
+    with factory() as session:
+        saved = session.get(IdempotencyKeyModel, record_id)
+
+        assert saved is not None
+        assert saved.key == "idem-key-001"
+        assert saved.user_id == player_id
+        assert saved.method == "POST"
+        assert saved.path == "/participations"
+        assert saved.request_hash == body_hash
+        assert saved.response_status == 201
+        assert saved.response_body == '{"id": 10, "status": "PENDING"}'
+        assert saved.created_at == now
+        assert saved.expires_at == now + IDEMPOTENCY_KEY_TTL
+        assert saved.expires_at - saved.created_at == timedelta(hours=24)
+
+    inspector = inspect(db_engine)
+    columns = {column["name"] for column in inspector.get_columns("idempotency_keys")}
+    assert columns == {
+        "id",
+        "key",
+        "user_id",
+        "method",
+        "path",
+        "request_hash",
+        "response_status",
+        "response_body",
+        "created_at",
+        "expires_at",
+    }
+    index_names = {index["name"] for index in inspector.get_indexes("idempotency_keys")}
+    assert {
+        "uq_idempotency_keys_user_request",
+        "uq_idempotency_keys_anon_request",
+        "ix_idempotency_keys_expires_at",
+    } <= index_names
+
+
+def test_idempotency_key_uniqueness_per_scope(
+    db_engine: Engine,
+    session_data: tuple[int, int],
+) -> None:
+    """Chặn trùng key trong cùng (user_id, method, path), cho phép khác user hoặc khác path."""
+    player_id, _ = session_data
+    factory = create_session_factory(db_engine)
+    now = datetime(2030, 11, 1, 10, 0, tzinfo=timezone.utc)
+    base_data = {
+        "key": "same-key",
+        "method": "POST",
+        "path": "/sessions",
+        "request_hash": "b" * 64,
+        "response_status": 201,
+        "response_body": "{}",
+        "created_at": now,
+    }
+
+    with factory() as session:
+        session.add(IdempotencyKeyModel(**base_data, user_id=player_id))
+        session.commit()
+
+        # Trùng đúng (user_id, method, path, key) bị chặn.
+        session.add(IdempotencyKeyModel(**base_data, user_id=player_id))
+        with pytest.raises(IntegrityError) as caught:
+            session.flush()
+        assert caught.value.orig.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+        session.rollback()
+
+        # Khác path hoặc ẩn danh (user_id=None) đều hợp lệ.
+        session.add(
+            IdempotencyKeyModel(**(base_data | {"path": "/participations"}), user_id=player_id)
+        )
+        session.add(IdempotencyKeyModel(**base_data, user_id=None))
+        session.commit()
+
+        # Trùng key ẩn danh cùng (method, path) cũng bị chặn.
+        session.add(IdempotencyKeyModel(**base_data, user_id=None))
+        with pytest.raises(IntegrityError) as anon_caught:
+            session.flush()
+        assert anon_caught.value.orig.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+        session.rollback()
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"key": "   "},
+        {"method": ""},
+        {"path": " "},
+        {"request_hash": "too-short"},
+        {"response_status": 99},
+        {"response_status": 600},
+        {"expires_at": datetime(2030, 11, 1, 10, 0, tzinfo=timezone.utc)},
+        {"expires_at": datetime(2030, 11, 1, 9, 59, tzinfo=timezone.utc)},
+    ],
+)
+def test_idempotency_key_rejects_invalid_constraints(
+    db_engine: Engine,
+    overrides: dict[str, object],
+) -> None:
+    """DB chặn dữ liệu rỗng, hash sai độ dài, status ngoài 100..599, hoặc hết hạn không hợp lệ."""
+    factory = create_session_factory(db_engine)
+    now = datetime(2030, 11, 1, 10, 0, tzinfo=timezone.utc)
+    payload = {
+        "key": "valid-key",
+        "user_id": None,
+        "method": "POST",
+        "path": "/sessions",
+        "request_hash": "c" * 64,
+        "response_status": 201,
+        "response_body": "{}",
+        "created_at": now,
+    } | overrides
+
+    with factory() as session:
+        session.add(IdempotencyKeyModel(**payload))
+        with pytest.raises(IntegrityError) as caught:
+            session.flush()
+        assert caught.value.orig.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_CHECK
+        session.rollback()
+
+
+def test_idempotency_key_rejects_missing_user_reference(db_engine: Engine) -> None:
+    """user_id không tồn tại phải bị khóa ngoại chặn."""
+    factory = create_session_factory(db_engine)
+    now = datetime(2030, 11, 1, 10, 0, tzinfo=timezone.utc)
+
+    with factory() as session:
+        session.add(
+            IdempotencyKeyModel(
+                key="fk-check",
+                user_id=999,
+                method="POST",
+                path="/sessions",
+                request_hash="d" * 64,
+                response_status=201,
+                response_body="{}",
+                created_at=now,
+            )
+        )
+        with pytest.raises(IntegrityError) as caught:
+            session.flush()
+        assert caught.value.orig.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
+        session.rollback()

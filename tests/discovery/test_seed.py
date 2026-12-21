@@ -35,7 +35,14 @@ def test_demo_seed_is_idempotent(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
             )
         }
-        assert tables == {"users", "venues", "sessions", "participations", "matching_requests"}
+        assert tables == {
+            "users",
+            "venues",
+            "sessions",
+            "participations",
+            "matching_requests",
+            "idempotency_keys",
+        }
         assert connection.execute("SELECT COUNT(*) FROM venues").fetchone()[0] == 10
 
 
