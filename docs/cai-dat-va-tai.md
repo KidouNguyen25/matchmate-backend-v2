@@ -41,6 +41,9 @@ python -m uvicorn app.main:app --reload --no-access-log
 | `JWT_SECRET_KEY` | không có | Bắt buộc, ít nhất 32 byte |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | 60 | Thời hạn token |
 | `SQLITE_BUSY_TIMEOUT_MS` | 5000 | Thời gian chờ khóa ghi |
+| `DB_POOL_SIZE` | 10 | Số connection giữ sẵn trong pool |
+| `DB_MAX_OVERFLOW` | 20 | Số connection mở thêm tối đa khi vượt `DB_POOL_SIZE` |
+| `DB_POOL_TIMEOUT` | 10 | Thời gian tối đa (giây) chờ lấy connection từ pool |
 
 ## Demo
 
