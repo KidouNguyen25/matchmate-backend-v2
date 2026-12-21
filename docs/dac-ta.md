@@ -111,4 +111,4 @@ Không đủ người thì `suggestion=null`, đó là kết quả bình thườ
 
 ## Khác
 
-`GET /health` trả `{"status": "ok"}`, chỉ cho biết tiến trình chạy, không kiểm tra DB.
+`GET /health` và `GET /health/live` trả `{"status": "ok"}`, chỉ cho biết tiến trình chạy, không kiểm tra DB. `GET /health/ready` kiểm tra kết nối DB (`SELECT 1`), trả `200 {"status": "ok"}` khi sẵn sàng hoặc `503` khi DB lỗi.
