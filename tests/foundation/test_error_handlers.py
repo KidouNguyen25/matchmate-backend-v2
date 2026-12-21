@@ -1,6 +1,7 @@
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from app.api.error_handlers import register_error_handlers
 from app.domain.errors import DomainError
@@ -49,3 +50,22 @@ def test_unknown_error_does_not_expose_message_or_details():
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_ERROR"
     assert "SQL" not in response.text and "private" not in response.text
+
+
+def test_pool_timeout_error_returns_503_database_busy():
+    app = FastAPI()
+    register_error_handlers(app)
+
+    @app.get("/pool-busy")
+    def fail():
+        raise SQLAlchemyTimeoutError("QueuePool limit of size 1 overflow 0 reached")
+
+    with TestClient(app) as client:
+        response = client.get("/pool-busy")
+
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "1"
+    error = response.json()["error"]
+    assert error["code"] == "DATABASE_BUSY"
+    assert error["request_id"] == response.headers["X-Request-ID"]
+    assert "QueuePool" not in response.text

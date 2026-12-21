@@ -1,8 +1,12 @@
 """Application entry point for MatchMate."""
 
-from fastapi import FastAPI
+from typing import Any
 
-from app.api.error_handlers import register_error_handlers
+from fastapi import FastAPI, Request
+from sqlalchemy import text
+
+from app.api.error_handlers import make_error_response, register_error_handlers
+from app.db.session import create_session_factory, engine
 from app.features.auth.dependencies import (
     provide_login_service,
     provide_registration_service,
@@ -14,6 +18,8 @@ from app.features.discovery.dependencies import provide_discovery_service
 from app.features.discovery.router import create_discovery_router
 from app.features.sessions.participation_router import router as participation_router
 from app.features.sessions.session_router import router as session_router
+
+_session_factory = create_session_factory(engine)
 
 app = FastAPI(
     title="MatchMate",
@@ -38,4 +44,31 @@ app.include_router(participation_router)
 
 @app.get("/health", tags=["Technical"], summary="Application liveness")
 def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/health/live", tags=["Technical"], summary="Application liveness probe")
+def health_live() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get(
+    "/health/ready",
+    tags=["Technical"],
+    summary="Application readiness probe",
+    response_model=dict[str, str],
+    responses={503: {"description": "Database is not ready"}},
+)
+def health_ready(request: Request) -> Any:
+    try:
+        with _session_factory() as session:
+            session.execute(text("SELECT 1")).scalar_one()
+    except Exception:
+        return make_error_response(
+            request,
+            status_code=503,
+            code="SERVICE_UNAVAILABLE",
+            message="Cơ sở dữ liệu chưa sẵn sàng",
+            headers={"Retry-After": "1"},
+        )
     return {"status": "ok"}

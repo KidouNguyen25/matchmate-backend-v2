@@ -1,7 +1,10 @@
 """Smoke test cho app thật; mỗi feature kiểm contract route của mình."""
 
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
+from app import main as app_main
+from app.db.session import create_db_engine, create_session_factory
 from app.main import app
 
 
@@ -10,6 +13,69 @@ def test_health() -> None:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_health_live_does_not_touch_database(monkeypatch) -> None:
+    def fail_if_called():
+        raise AssertionError("Liveness probe không được chạm DB")
+
+    monkeypatch.setattr(app_main, "_session_factory", fail_if_called)
+
+    with TestClient(app) as client:
+        for path in ("/health", "/health/live"):
+            response = client.get(path)
+            assert response.status_code == 200
+            assert response.json() == {"status": "ok"}
+
+
+def test_health_ready_returns_200_when_database_is_reachable(client) -> None:
+    response = client.get("/health/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_health_ready_returns_503_on_database_error(client, monkeypatch) -> None:
+    def broken_session_factory():
+        raise OperationalError("SELECT 1", {}, Exception("disk I/O error"))
+
+    monkeypatch.setattr(app_main, "_session_factory", broken_session_factory)
+
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "1"
+    error = response.json()["error"]
+    assert error["code"] == "SERVICE_UNAVAILABLE"
+    assert error["request_id"] == response.headers["X-Request-ID"]
+    assert "disk I/O error" not in response.text
+    assert "SELECT 1" not in response.text
+
+
+def test_health_ready_returns_503_when_pool_exhausted_while_live_stays_200(
+    client, db_engine, monkeypatch
+) -> None:
+    tight_engine = create_db_engine(
+        db_engine.url.render_as_string(hide_password=False),
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=0.05,
+    )
+    monkeypatch.setattr(app_main, "_session_factory", create_session_factory(tight_engine))
+
+    try:
+        with tight_engine.connect():
+            ready = client.get("/health/ready")
+            live = client.get("/health/live")
+            legacy = client.get("/health")
+
+        assert ready.status_code == 503
+        assert ready.headers["Retry-After"] == "1"
+        assert ready.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
+        assert live.status_code == 200
+        assert live.json() == {"status": "ok"}
+        assert legacy.status_code == 200
+        assert legacy.json() == {"status": "ok"}
+    finally:
+        tight_engine.dispose()
 
 
 def test_documentation_available() -> None:
@@ -26,6 +92,15 @@ def test_openapi_includes_implemented_routes() -> None:
     assert response.status_code == 200
     schema = response.json()
     # Feature mới được thêm route mà không làm hỏng smoke test nền tảng.
-    assert {"/health", "/auth/register", "/auth/login", "/sessions"} <= set(schema["paths"])
+    assert {
+        "/health",
+        "/health/live",
+        "/health/ready",
+        "/auth/register",
+        "/auth/login",
+        "/sessions",
+    } <= set(schema["paths"])
     assert "get" in schema["paths"]["/health"]
+    assert "get" in schema["paths"]["/health/live"]
+    assert "get" in schema["paths"]["/health/ready"]
     assert "post" in schema["paths"]["/auth/register"]

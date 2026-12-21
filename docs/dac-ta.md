@@ -59,9 +59,9 @@ Khi trả về, kèo có thêm `display_status`, tính theo thứ tự sau:
 
 ### POST /sessions (JWT)
 
-- **Gửi:** `venue_id`, `title` (1-120 ký tự), `notes` (không bắt buộc, tối đa 1000), `starts_at`, `ends_at`, `play_type`, `fee_male_vnd`, `fee_female_vnd` (số nguyên VND không âm), `min_level`, `max_level` (min không cao hơn max), `gender_policy` (`ANY` mặc định, `MALE_ONLY`, `FEMALE_ONLY`)
-- **Quy tắc:** Host lấy từ JWT, phải nằm trong khoảng trình và hợp `gender_policy`. Host không được có lịch `ACCEPTED` chồng giờ
-- **Lỗi:** `422 VALIDATION_ERROR` hoặc `INVALID_TIME_WINDOW`, `404 VENUE_NOT_FOUND`, `409 VENUE_INACTIVE`, `PROFILE_INCOMPLETE`, `ELIGIBILITY_MISMATCH`, `TIME_CONFLICT`
+- **Gửi:** `venue_id`, `title` (1-120 ký tự), `notes` (không bắt buộc, tối đa 1000), `starts_at`, `ends_at`, `play_type`, `fee_male_vnd`, `fee_female_vnd` (số nguyên VND không âm), `min_level`, `max_level` (min không cao hơn max), `gender_policy` (`ANY` mặc định, `MALE_ONLY`, `FEMALE_ONLY`). Hỗ trợ header `Idempotency-Key` tùy chọn (hết hạn sau 24 giờ)
+- **Quy tắc:** Host lấy từ JWT, phải nằm trong khoảng trình và hợp `gender_policy`. Host không được có lịch `ACCEPTED` chồng giờ. Gửi lại cùng `Idempotency-Key` và cùng body sẽ trả lại kết quả cũ, không tạo kèo trùng
+- **Lỗi:** `422 VALIDATION_ERROR`, `INVALID_TIME_WINDOW` hoặc `IDEMPOTENCY_KEY_REUSED` (cùng key khác body), `404 VENUE_NOT_FOUND`, `409 VENUE_INACTIVE`, `PROFILE_INCOMPLETE`, `ELIGIBILITY_MISMATCH`, `TIME_CONFLICT`
 - **Kết quả:** `201`, chi tiết kèo. Kèo và lượt host được ghi cùng transaction. Các nhu cầu matching chồng giờ của host bị đóng
 
 ### GET /sessions/{session_id} (JWT)
@@ -111,4 +111,4 @@ Không đủ người thì `suggestion=null`, đó là kết quả bình thườ
 
 ## Khác
 
-`GET /health` trả `{"status": "ok"}`, chỉ cho biết tiến trình chạy, không kiểm tra DB.
+`GET /health` và `GET /health/live` trả `{"status": "ok"}`, chỉ cho biết tiến trình chạy, không kiểm tra DB. `GET /health/ready` kiểm tra kết nối DB (`SELECT 1`), trả `200 {"status": "ok"}` khi sẵn sàng hoặc `503` khi DB lỗi.

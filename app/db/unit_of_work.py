@@ -3,6 +3,7 @@ from contextlib import AbstractContextManager, contextmanager
 from typing import Self
 
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.errors import is_database_busy
@@ -55,7 +56,7 @@ class SqlAlchemyUnitOfWork:
 
                 # Service chỉ đọc Clock sau khi BEGIN thành công.
                 yield self
-            except DBAPIError as error:
+            except (DBAPIError, SQLAlchemyTimeoutError) as error:
                 if is_database_busy(error):
                     raise self._busy_error_factory() from error
                 raise

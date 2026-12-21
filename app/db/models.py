@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -7,12 +8,15 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 from app.db.types import UTCDateTimeText
+
+IDEMPOTENCY_KEY_TTL = timedelta(hours=24)
 
 
 class VenueModel(Base):
@@ -112,6 +116,23 @@ class SessionModel(Base):
             "(status = 'OPEN' AND cancelled_at IS NULL) "
             "OR (status = 'CANCELLED' AND cancelled_at IS NOT NULL)",
             name="ck_sessions_cancelled_at",
+        ),
+        # Index theo EXPLAIN QUERY PLAN cho truy vấn danh sách kèo (tránh SCAN và TEMP B-TREE).
+        Index(
+            "ix_sessions_status_starts_at",
+            "status",
+            "starts_at",
+        ),
+        Index(
+            "ix_sessions_host_starts_at",
+            "host_user_id",
+            "starts_at",
+        ),
+        Index(
+            "ix_sessions_venue_status_starts_at",
+            "venue_id",
+            "status",
+            "starts_at",
         ),
     )
 
@@ -262,3 +283,79 @@ class MatchingRequestModel(Base):
     closed_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTimeText(), nullable=False)
     closed_at: Mapped[datetime | None] = mapped_column(UTCDateTimeText(), nullable=True)
+
+
+class IdempotencyKeyModel(Base):
+    """Lưu Idempotency-Key, hash body và response để chống lặp thao tác ghi (hết hạn sau 24 giờ)."""
+
+    __tablename__ = "idempotency_keys"
+
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(key)) BETWEEN 1 AND 255",
+            name="ck_idempotency_keys_key",
+        ),
+        CheckConstraint(
+            "length(trim(method)) BETWEEN 1 AND 16",
+            name="ck_idempotency_keys_method",
+        ),
+        CheckConstraint(
+            "length(trim(path)) BETWEEN 1 AND 255",
+            name="ck_idempotency_keys_path",
+        ),
+        CheckConstraint(
+            "length(request_hash) = 64",
+            name="ck_idempotency_keys_request_hash",
+        ),
+        CheckConstraint(
+            "response_status BETWEEN 100 AND 599",
+            name="ck_idempotency_keys_response_status",
+        ),
+        CheckConstraint(
+            "created_at < expires_at",
+            name="ck_idempotency_keys_time",
+        ),
+        # Tách riêng phạm vi có user và không user vì SQLite coi NULL != NULL trong UNIQUE.
+        Index(
+            "uq_idempotency_keys_user_request",
+            "user_id",
+            "method",
+            "path",
+            "key",
+            unique=True,
+            sqlite_where=text("user_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_idempotency_keys_anon_request",
+            "method",
+            "path",
+            "key",
+            unique=True,
+            sqlite_where=text("user_id IS NULL"),
+        ),
+        Index(
+            "ix_idempotency_keys_expires_at",
+            "expires_at",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    method: Mapped[str] = mapped_column(String, nullable=False)
+    path: Mapped[str] = mapped_column(String, nullable=False)
+
+    # SHA-256 hex digest (64 ký tự) của request body đã chuẩn hóa.
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    # Response đã lưu để phát lại khi client gửi lại cùng key và body.
+    response_status: Mapped[int] = mapped_column(Integer, nullable=False)
+    response_body: Mapped[str] = mapped_column(Text, nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(UTCDateTimeText(), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTimeText(), nullable=False)
+
+    def __init__(self, **kwargs: Any) -> None:
+        if kwargs.get("expires_at") is None and kwargs.get("created_at") is not None:
+            kwargs["expires_at"] = kwargs["created_at"] + IDEMPOTENCY_KEY_TTL
+        super().__init__(**kwargs)

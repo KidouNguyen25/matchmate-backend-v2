@@ -32,7 +32,7 @@ Ba tầng: router (API), service (nghiệp vụ), repository (truy cập dữ li
 
 - Thao tác ghi mở bằng `BEGIN IMMEDIATE`, đọc đồng hồ sau khi có khóa. Các bước kiểm tra và ghi dùng chung một connection, commit một lần. Lỗi thì rollback.
 - Thao tác đọc mở bằng `BEGIN` để cả request nhìn cùng một snapshot.
-- SQLite chỉ có một writer. Chờ khóa quá `SQLITE_BUSY_TIMEOUT_MS` (mặc định 5000) thì trả `503 DATABASE_BUSY`.
+- SQLite chỉ có một writer. Chờ khóa quá `SQLITE_BUSY_TIMEOUT_MS` (mặc định 5000) hoặc hết kết nối trong pool quá `DB_POOL_TIMEOUT` thì trả `503 DATABASE_BUSY`.
 
 Đăng ký và tạo kèo mở transaction ghi ngay trong dependency, trước khi Pydantic kiểm body. Body sai vẫn không ghi gì, nhưng khi DB đang bận, client nhận 503 thay vì 422.
 
@@ -48,9 +48,10 @@ erDiagram
     sessions ||--o{ participations : "session_id"
     users ||--o{ matching_requests : "user_id"
     venues ||--o{ matching_requests : "venue_id"
+    users ||--o{ idempotency_keys : "user_id"
 ```
 
-Năm bảng: `users`, `venues`, `sessions`, `participations`, `matching_requests`. Cột đầy đủ ở `app/db/models.py`. Giờ lưu UTC dạng TEXT. Số chỗ của kèo không có cột riêng, được đếm từ các lượt `ACCEPTED`.
+Sáu bảng: `users`, `venues`, `sessions`, `participations`, `matching_requests`, `idempotency_keys`. Cột đầy đủ ở `app/db/models.py`. Giờ lưu UTC dạng TEXT. Số chỗ của kèo không có cột riêng, được đếm từ các lượt `ACCEPTED`.
 
 Ràng buộc do DB giữ:
 
@@ -58,6 +59,8 @@ Ràng buộc do DB giữ:
 - `CHECK` cho enum, giờ bắt đầu trước giờ kết thúc, phí không âm.
 - `uq_participations_active`: mỗi người chỉ có một lượt `PENDING` hoặc `ACCEPTED` trong một kèo. Lượt đã `REJECTED` hoặc `CANCELLED` vẫn được giữ.
 - `uq_matching_requests_active_user`: mỗi người chỉ có một nhu cầu matching `ACTIVE`.
+- `sessions`: đánh index `(status, starts_at)`, `(host_user_id, starts_at)` và `(venue_id, status, starts_at)` phục vụ lọc và sắp xếp `ORDER BY starts_at, id`.
+- `idempotency_keys`: lưu `key`, `request_hash` (SHA-256), `response_status`, `response_body`, mặc định hết hạn sau 24 giờ (`expires_at`).
 
 ## Chưa làm trong Pha 1
 

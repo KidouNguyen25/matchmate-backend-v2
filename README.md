@@ -48,5 +48,9 @@ Swagger ở http://localhost:8000/docs. Chạy không dùng Docker, demo và ki�
 
 ```bash
 python -m scripts.demo --step   # demo toàn luồng bằng HTTP thật
-python -m pytest -q             # kiểm thử
+python -m pytest -q --cov=app   # kiểm thử kèm báo cáo độ phủ
 ```
+
+## CI/CD
+
+Repository sử dụng GitHub Actions cho kiểm thử tự động (`ruff`, `pytest-cov`, `pip-audit`, Trivy, Docker Compose smoke test) và phát hành Docker image lên GHCR kèm GitHub Release/Deploy tùy chọn. Chi tiết ở [docs/ci-cd.md](docs/ci-cd.md).

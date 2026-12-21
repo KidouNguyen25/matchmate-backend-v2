@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from app.domain.errors import DatabaseBusyError, DomainError
 from app.features.auth.contracts import (
@@ -32,6 +33,7 @@ _HTTP_STATUS = {
     "HOST_PARTICIPATION_REQUIRED": 409,
     "VALIDATION_ERROR": 422,
     "INVALID_TIME_WINDOW": 422,
+    "IDEMPOTENCY_KEY_REUSED": 422,
 }
 
 
@@ -77,7 +79,10 @@ def register_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(DatabaseBusyError)
-    async def database_busy(request: Request, exc: DatabaseBusyError) -> JSONResponse:
+    @app.exception_handler(SQLAlchemyTimeoutError)
+    async def database_busy(
+        request: Request, exc: DatabaseBusyError | SQLAlchemyTimeoutError
+    ) -> JSONResponse:
         return make_error_response(
             request,
             status_code=503,

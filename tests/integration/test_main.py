@@ -311,3 +311,43 @@ def test_out_of_range_datetime_returns_422(client):
     )
 
     assert response.status_code == 422
+
+
+def test_pool_exhaustion_returns_503_database_busy_instead_of_500(
+    client, auth_headers, game_data, db_engine, monkeypatch
+):
+    from app.db.session import create_db_engine, create_session_factory
+    from app.features.auth import dependencies as auth_dependencies
+    from app.features.sessions import participation_dependencies
+
+    tight_engine = create_db_engine(
+        db_engine.url.render_as_string(hide_password=False),
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=0.05,
+    )
+    tight_factory = create_session_factory(tight_engine)
+    for module in (
+        auth_dependencies,
+        discovery_dependencies,
+        participation_dependencies,
+        session_router,
+    ):
+        monkeypatch.setattr(module, "_session_factory", tight_factory)
+
+    try:
+        with tight_engine.connect():
+            public_response = client.get("/venues")
+            assert public_response.status_code == 503
+            assert public_response.headers["Retry-After"] == "1"
+            assert public_response.json()["error"]["code"] == "DATABASE_BUSY"
+
+            auth_response = client.get(
+                f"/sessions/{game_data['first']}",
+                headers=auth_headers(game_data["host"]),
+            )
+            assert auth_response.status_code == 503
+            assert auth_response.headers["Retry-After"] == "1"
+            assert auth_response.json()["error"]["code"] == "DATABASE_BUSY"
+    finally:
+        tight_engine.dispose()

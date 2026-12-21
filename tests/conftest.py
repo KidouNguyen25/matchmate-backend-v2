@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app import main as app_main
 from app.db.models import ParticipationModel, SessionModel, UserModel, VenueModel
 from app.db.session import create_db_engine, create_session_factory
 from app.features.auth import dependencies as auth_dependencies
@@ -23,6 +24,7 @@ def client(monkeypatch, db_session_factory):
     """Mọi feature dùng cùng DB tạm; không gọi vào DB local khi test API."""
     monkeypatch.setenv("JWT_SECRET_KEY", TEST_SECRET)
     for module in (
+        app_main,
         auth_dependencies,
         discovery_dependencies,
         participation_dependencies,

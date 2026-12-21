@@ -1,4 +1,5 @@
 import sqlite3
+from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine, func, select
@@ -180,3 +181,37 @@ def test_cannot_commit_twice(
             uow.commit()
 
     assert count_venues(db_session_factory) == 1
+
+
+def test_pool_timeout_raises_busy_error_and_allows_reuse(tmp_path: Path) -> None:
+    """Hết connection trong pool thì trả lỗi bận, không vào nghiệp vụ và UoW vẫn dùng lại được."""
+    limited_engine = create_db_engine(
+        f"sqlite:///{tmp_path / 'pool_busy.db'}",
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=0.05,
+    )
+    VenueModel.metadata.create_all(limited_engine)
+    factory = create_session_factory(limited_engine)
+    limited_uow = SqlAlchemyUnitOfWork(factory, busy_error_factory=FakeDatabaseBusy)
+    entered_body = False
+
+    try:
+        with limited_engine.connect():
+            with pytest.raises(FakeDatabaseBusy):
+                with limited_uow.read():
+                    entered_body = True
+
+            with pytest.raises(FakeDatabaseBusy):
+                with limited_uow.write():
+                    entered_body = True
+
+        assert entered_body is False
+
+        with limited_uow.write():
+            limited_uow.session.add(make_venue("Sân sau khi pool có chỗ"))
+            limited_uow.commit()
+
+        assert count_venues(factory) == 1
+    finally:
+        limited_engine.dispose()

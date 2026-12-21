@@ -1,13 +1,20 @@
 from collections.abc import Iterator
-from typing import Annotated
+from dataclasses import dataclass
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Request, status
+from fastapi import APIRouter, Depends, Header, Path, Request, Response, status
 from fastapi.security import HTTPBearer
 
 from app.api.schemas import ErrorResponse
+from app.db.idempotency import (
+    SqlAlchemyIdempotencyStore,
+    hash_request_body,
+    normalize_idempotency_key,
+)
 from app.db.session import create_session_factory, engine
 from app.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.domain.errors import DatabaseBusyError
+from app.domain.ports import Clock
 from app.domain.time_rules import SystemClock
 from app.features.auth.repository import SqlAlchemyUserRepository
 from app.features.sessions.session_repository import SqlAlchemySessionRepository
@@ -17,6 +24,33 @@ from app.features.sessions.session_service import SessionService
 router = APIRouter(tags=["Sessions"])
 _bearer = HTTPBearer(auto_error=False)
 _session_factory = create_session_factory(engine)
+
+
+@dataclass(frozen=True)
+class CreateSessionContext:
+    service: SessionService
+    idempotency: SqlAlchemyIdempotencyStore
+    clock: Clock
+
+
+def provide_create_session_context() -> Iterator[CreateSessionContext]:
+    uow = SqlAlchemyUnitOfWork(
+        session_factory=_session_factory,
+        busy_error_factory=DatabaseBusyError,
+    )
+
+    with uow.write():
+        clock = SystemClock()
+        yield CreateSessionContext(
+            service=SessionService(
+                sessions=SqlAlchemySessionRepository(uow.session),
+                users=SqlAlchemyUserRepository(uow.session),
+                clock=clock,
+            ),
+            idempotency=SqlAlchemyIdempotencyStore(uow.session),
+            clock=clock,
+        )
+        uow.commit()
 
 
 def provide_create_session_service() -> Iterator[SessionService]:
@@ -51,6 +85,7 @@ def provide_read_session_service() -> Iterator[SessionService]:
 @router.post(
     "/sessions",
     status_code=status.HTTP_201_CREATED,
+    response_model=SessionDetail,
     dependencies=[Depends(_bearer)],
     responses={
         401: {"model": ErrorResponse, "description": "UNAUTHORIZED"},
@@ -63,16 +98,55 @@ def provide_read_session_service() -> Iterator[SessionService]:
 def create_session(
     payload: CreateSessionRequest,
     request: Request,
-    service: SessionService = Depends(
-        provide_create_session_service,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    context: CreateSessionContext = Depends(
+        provide_create_session_context,
         scope="function",
     ),
-) -> SessionDetail:
-    session_id = service.create(
-        data=payload.to_input(),
-        host_id=request.state.principal.id,
+) -> Any:
+    key = normalize_idempotency_key(idempotency_key)
+    host_id = request.state.principal.id
+
+    if key is None:
+        session_id = context.service.create(
+            data=payload.to_input(),
+            host_id=host_id,
+        )
+        return SessionDetail.model_validate(context.service.get_detail(session_id, host_id))
+
+    now = context.clock.now()
+    request_hash = hash_request_body(payload.model_dump(mode="json"))
+    stored = context.idempotency.get_or_purge_expired(
+        user_id=host_id,
+        method="POST",
+        path="/sessions",
+        key=key,
+        request_hash=request_hash,
+        now=now,
     )
-    return SessionDetail.model_validate(service.get_detail(session_id, request.state.principal.id))
+    if stored is not None:
+        return Response(
+            content=stored.body,
+            status_code=stored.status_code,
+            media_type="application/json",
+        )
+
+    session_id = context.service.create(
+        data=payload.to_input(),
+        host_id=host_id,
+    )
+    detail = SessionDetail.model_validate(context.service.get_detail(session_id, host_id))
+    context.idempotency.save(
+        user_id=host_id,
+        method="POST",
+        path="/sessions",
+        key=key,
+        request_hash=request_hash,
+        status_code=status.HTTP_201_CREATED,
+        body=detail.model_dump_json(),
+        now=now,
+    )
+    return detail
 
 
 @router.get(
