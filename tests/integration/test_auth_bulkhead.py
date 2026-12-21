@@ -92,7 +92,7 @@ def test_login_burst_isolated_from_reads(client, monkeypatch, game_data, auth_he
     release = threading.Event()
 
     class BlockingHasher(dependencies.Argon2PasswordHasher):
-        def verify(self, password: str, password_hash: str | None) -> bool:
+        def verify(self, password: str, password_hash: str) -> bool:
             result = super().verify(password, password_hash)
             # Keep the worker occupied until both read endpoints have responded.
             entered.set()
@@ -104,7 +104,15 @@ def test_login_burst_isolated_from_reads(client, monkeypatch, game_data, auth_he
     monkeypatch.setattr(client.app.state, "auth_limiter", None)
     admission = AuthAdmission(concurrency=1, max_waiting=0)
     monkeypatch.setattr(client.app.state, "auth_admission", admission)
-    body = {"email": "nobody@example.com", "password": "whatever-password"}
+    account = {
+        "email": "burst@example.com",
+        "password": "correct-password",
+        "display_name": "Burst",
+        "skill_level": "NEWBIE",
+        "gender": "MALE",
+    }
+    assert client.post("/auth/register", json=account).status_code == 201
+    body = {"email": account["email"], "password": "wrong-password"}
     headers = auth_headers(game_data["host"])
     paths = {route.path for route in client.app.routes if hasattr(route, "path")}
     health_path = "/health/live" if "/health/live" in paths else "/health"
