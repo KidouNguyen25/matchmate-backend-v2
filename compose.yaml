@@ -1,8 +1,10 @@
 services:
   api:
+    image: ${BACKEND_IMAGE:-matchmate-backend:local}
     build: .
+    restart: unless-stopped
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${API_BIND_HOST:-127.0.0.1}:${API_PORT:-8000}:8000"
     environment:
       DATABASE_URL: sqlite:////app/data/matchmate.db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Run python -m scripts.init_env first}

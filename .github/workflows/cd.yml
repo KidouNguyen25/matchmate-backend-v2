@@ -1,0 +1,314 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment"
+        type: choice
+        default: production
+        options:
+          - production
+          - staging
+      run_deploy:
+        description: "Run optional deployment step (requires secrets)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: cd-backend-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  verify:
+    name: Pre-Release Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements-load.txt
+            constraints.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-load.txt
+
+      - name: Lint & format check
+        run: |
+          python -m ruff check .
+          python -m ruff format --check .
+
+      - name: Run full test suite
+        run: python -m pytest -q
+
+  build-and-push:
+    name: Build & Publish to GHCR
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_ref: ${{ steps.ref.outputs.image_ref }}
+      image_name: ${{ steps.ref.outputs.image_name }}
+      digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      - name: Build and push Docker image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=min
+          sbom: true
+
+      - name: Resolve immutable image reference
+        id: ref
+        env:
+          RAW_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          LOWER_IMAGE="${RAW_IMAGE,,}"
+          echo "image_name=${LOWER_IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "image_ref=${LOWER_IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Scan published image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.ref.outputs.image_ref }}
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          output: trivy-cd-report.txt
+
+      - name: Upload Trivy CD report
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-cd-trivy-report
+          path: trivy-cd-report.txt
+          retention-days: 14
+
+      - name: Write GHCR publish summary
+        env:
+          IMAGE_REF: ${{ steps.ref.outputs.image_ref }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          {
+            echo "## Backend Container Published to GHCR"
+            echo ""
+            echo "- **Immutable Digest Ref:** \`${IMAGE_REF}\`"
+            echo "- **Published Tags:**"
+            echo '```text'
+            echo "${TAGS}"
+            echo '```'
+            echo ""
+            echo "### Trivy Scan (CRITICAL & HIGH, fixed available)"
+            echo '```text'
+            cat trivy-cd-report.txt || echo "No vulnerabilities reported."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Create GitHub Release
+    needs: build-and-push
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+          IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
+          IMAGE_NAME: ${{ needs.build-and-push.outputs.image_name }}
+        run: |
+          cat <<EOF > release-notes.md
+          ### Container Image
+
+          - **Tag:** \`${IMAGE_NAME}:${TAG_NAME}\`
+          - **Digest:** \`${IMAGE_REF}\`
+
+          ### Quick Deploy
+
+          \`\`\`bash
+          docker pull ${IMAGE_NAME}:${TAG_NAME}
+          BACKEND_IMAGE=${IMAGE_NAME}:${TAG_NAME} docker compose run --rm api python -m scripts.seed
+          BACKEND_IMAGE=${IMAGE_NAME}:${TAG_NAME} docker compose up -d --no-build
+          \`\`\`
+          EOF
+
+          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+            gh release edit "${TAG_NAME}" --notes-file release-notes.md
+          else
+            gh release create "${TAG_NAME}" \
+              --title "MatchMate Backend ${TAG_NAME}" \
+              --notes-file release-notes.md \
+              --generate-notes
+          fi
+
+  deploy:
+    name: Deploy Backend (Optional Webhook / SSH)
+    needs: build-and-push
+    if: github.event_name != 'workflow_dispatch' || inputs.run_deploy == true
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'production' }}
+    steps:
+      - name: Deploy or report delivery status
+        env:
+          IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
+          IMAGE_NAME: ${{ needs.build-and-push.outputs.image_name }}
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          DEPLOY_WEBHOOK_TOKEN: ${{ secrets.DEPLOY_WEBHOOK_TOKEN }}
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_APP_DIR: ${{ vars.DEPLOY_APP_DIR }}
+          DEPLOY_HEALTHCHECK_URL: ${{ vars.DEPLOY_HEALTHCHECK_URL }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [ -n "${DEPLOY_WEBHOOK_URL}" ]; then
+            echo "Triggering deployment webhook..."
+            if [ -n "${DEPLOY_WEBHOOK_TOKEN}" ]; then
+              curl -fsS -X POST "${DEPLOY_WEBHOOK_URL}" \
+                -H "Authorization: Bearer ${DEPLOY_WEBHOOK_TOKEN}" \
+                -H "Content-Type: application/json" \
+                -d "{\"image\":\"${IMAGE_REF}\"}"
+            else
+              curl -fsS -X POST "${DEPLOY_WEBHOOK_URL}"
+            fi
+            DEPLOY_MODE="Webhook"
+
+          elif [ -n "${DEPLOY_SSH_HOST}" ] && [ -n "${DEPLOY_SSH_USER}" ] && [ -n "${DEPLOY_SSH_KEY}" ]; then
+            echo "Deploying via SSH to ${DEPLOY_SSH_HOST}..."
+            SSH_DIR="$(mktemp -d)"
+            trap 'rm -rf "${SSH_DIR}"' EXIT
+            printf '%s\n' "${DEPLOY_SSH_KEY}" > "${SSH_DIR}/id_deploy"
+            chmod 600 "${SSH_DIR}/id_deploy"
+
+            SSH_PORT="${DEPLOY_SSH_PORT:-22}"
+            APP_DIR="${DEPLOY_APP_DIR:-~/matchmate-backend}"
+            SSH_OPTS=(-i "${SSH_DIR}/id_deploy" -p "${SSH_PORT}")
+
+            if [ -n "${DEPLOY_SSH_KNOWN_HOSTS}" ]; then
+              printf '%s\n' "${DEPLOY_SSH_KNOWN_HOSTS}" > "${SSH_DIR}/known_hosts"
+              SSH_OPTS+=(-o StrictHostKeyChecking=yes -o UserKnownHostsFile="${SSH_DIR}/known_hosts")
+            else
+              SSH_OPTS+=(-o StrictHostKeyChecking=accept-new)
+            fi
+
+            {
+              printf 'APP_DIR=%q\n' "${APP_DIR}"
+              printf 'IMAGE_REF=%q\n' "${IMAGE_REF}"
+              printf 'GHCR_USER=%q\n' "${GHCR_USER}"
+              printf 'GHCR_TOKEN=%q\n' "${GHCR_TOKEN}"
+              cat <<'REMOTE'
+          set -euo pipefail
+          cd "${APP_DIR/#\~/$HOME}"
+          printf '%s' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
+          export BACKEND_IMAGE="${IMAGE_REF}"
+          docker compose pull api
+          docker compose run --rm api python -m scripts.seed
+          docker compose up -d --no-build --remove-orphans
+          REMOTE
+            } | ssh "${SSH_OPTS[@]}" "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" 'bash -s'
+            DEPLOY_MODE="SSH + Docker Compose"
+
+          else
+            echo "No deployment secret configured. Continuous Delivery to GHCR is complete."
+            {
+              echo "## Backend Deployment Status"
+              echo ""
+              echo "Continuous Delivery completed: image published to \`${IMAGE_REF}\`."
+              echo ""
+              echo "To enable automatic deployment, configure **either**:"
+              echo "- **Webhook mode:** \`DEPLOY_WEBHOOK_URL\` secret (optional \`DEPLOY_WEBHOOK_TOKEN\`)"
+              echo "- **SSH mode:** \`DEPLOY_SSH_HOST\`, \`DEPLOY_SSH_USER\`, \`DEPLOY_SSH_KEY\` secrets (optional \`DEPLOY_SSH_PORT\`, \`DEPLOY_SSH_KNOWN_HOSTS\`, \`DEPLOY_APP_DIR\` variable)"
+              echo "- **Post-deploy healthcheck (optional):** \`DEPLOY_HEALTHCHECK_URL\` variable"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ -n "${DEPLOY_HEALTHCHECK_URL}" ]; then
+            echo "Verifying healthcheck at ${DEPLOY_HEALTHCHECK_URL}..."
+            ok=0
+            for _ in $(seq 1 20); do
+              if curl -fsS "${DEPLOY_HEALTHCHECK_URL}"; then
+                ok=1
+                break
+              fi
+              sleep 3
+            done
+            if [ "${ok}" -ne 1 ]; then
+              echo "Healthcheck failed for ${DEPLOY_HEALTHCHECK_URL}"
+              exit 1
+            fi
+          fi
+
+          {
+            echo "## Backend Deployment Status"
+            echo ""
+            echo "- **Mode:** ${DEPLOY_MODE}"
+            echo "- **Image:** \`${IMAGE_REF}\`"
+            echo "- **Status:** Deployed successfully"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -3,6 +3,11 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+.coverage
+coverage.xml
+junit.xml
+pip-audit-report.json
+trivy-*.txt
 .env
 .env.*
 !.env.example
