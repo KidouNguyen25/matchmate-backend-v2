@@ -46,6 +46,21 @@ def test_demo_seed_is_idempotent(tmp_path):
         assert connection.execute("SELECT COUNT(*) FROM venues").fetchone()[0] == 10
 
 
+def test_seed_adds_missing_indexes_to_existing_database(tmp_path):
+    run_seed("scripts.seed", tmp_path)
+    query = "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='sessions'"
+    with closing(sqlite3.connect(tmp_path / "app.db")) as connection:
+        expected = set(connection.execute(query))
+        assert expected
+        for (name,) in expected:
+            connection.execute(f"DROP INDEX {name}")
+        connection.commit()
+
+    run_seed("scripts.seed", tmp_path)
+    with closing(sqlite3.connect(tmp_path / "app.db")) as connection:
+        assert set(connection.execute(query)) == expected
+
+
 def test_load_seed_is_idempotent_and_uses_real_auth_hash(tmp_path):
     run_seed("scripts.seed", tmp_path)
     run_seed("scripts.seed_load_data", tmp_path)

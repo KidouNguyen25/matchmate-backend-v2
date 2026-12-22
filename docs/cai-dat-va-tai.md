@@ -20,7 +20,7 @@ docker compose up -d
 | Dừng, giữ dữ liệu | `docker compose down` |
 | Dừng và xóa dữ liệu | `docker compose down -v` |
 
-Seed tạo bảng và 10 sân mẫu, không reset DB và không cập nhật cấu trúc bảng đã có.
+Seed tạo bảng và 10 sân mẫu, không reset DB. Với bảng đã có, seed chỉ thêm index còn thiếu, không đổi cột hay ràng buộc.
 
 ## Python
 
