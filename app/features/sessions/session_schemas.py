@@ -7,7 +7,7 @@ from pydantic import (
     field_validator,
 )
 
-from app.api.schemas import UtcDatetime
+from app.api.schemas import UtcDatetime, reject_nul
 from app.domain.enums import SkillLevel
 from app.features.discovery.schemas import PlayerSummary, SessionSummary
 from app.features.sessions.session_contracts import CreateSessionInput
@@ -35,6 +35,8 @@ class CreateSessionRequest(BaseModel):
     @classmethod
     def trim_title(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
+
+    _reject_nul = field_validator("title", "notes")(reject_nul)
 
     def to_input(self) -> CreateSessionInput:
         return CreateSessionInput(**self.model_dump())

@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.api.schemas import UtcDatetime
+from app.api.schemas import UtcDatetime, reject_nul
 from app.domain.enums import Gender, SkillLevel
 
 
@@ -28,6 +28,8 @@ class RegisterRequest(BaseModel):
         if isinstance(value, str):
             return value.strip()
         return value
+
+    _reject_nul = field_validator("display_name")(reject_nul)
 
 
 class UserSelf(BaseModel):
