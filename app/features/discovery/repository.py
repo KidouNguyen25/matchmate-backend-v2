@@ -44,6 +44,7 @@ def to_venue_record(m: VenueModel) -> VenueRecord:
         is_active=m.is_active,
     )
 
+
 # Cần một lớp khác để chỉ lấy 4 cột từ bảng `users`
 def to_player_summary(m: UserModel) -> PlayerSummary:
     return PlayerSummary(
