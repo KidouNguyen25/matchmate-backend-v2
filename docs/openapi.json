@@ -54,8 +54,27 @@
               }
             }
           },
+          "429": {
+            "description": "RATE_LIMITED: vượt giới hạn tần suất theo IP",
+            "headers": {
+              "Retry-After": {
+                "description": "Số giây chờ trước khi thử lại",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "DATABASE_BUSY: hết thời gian chờ khóa DB",
+            "description": "DATABASE_BUSY hoặc AUTH_OVERLOADED (quá nhiều lượt cùng lúc)",
             "headers": {
               "Retry-After": {
                 "description": "Thời gian chờ gợi ý, tính bằng giây",
@@ -124,8 +143,36 @@
               }
             }
           },
+          "429": {
+            "description": "RATE_LIMITED: vượt giới hạn tần suất theo IP",
+            "headers": {
+              "Retry-After": {
+                "description": "Số giây chờ trước khi thử lại",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "DATABASE_BUSY",
+            "description": "DATABASE_BUSY hoặc AUTH_OVERLOADED (quá nhiều lượt cùng lúc)",
+            "headers": {
+              "Retry-After": {
+                "description": "Thời gian chờ gợi ý, tính bằng giây",
+                "schema": {
+                  "type": "integer",
+                  "example": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1423,6 +1470,7 @@
           },
           "password": {
             "type": "string",
+            "maxLength": 128,
             "title": "Password"
           }
         },

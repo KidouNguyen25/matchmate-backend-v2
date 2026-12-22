@@ -1,10 +1,8 @@
-from collections.abc import Iterator
-
 from app.config import load_settings
 from app.db.session import create_session_factory, engine
 from app.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.domain.errors import DatabaseBusyError
-from app.features.auth.contracts import User
+from app.features.auth.contracts import NewUser, User, UserCredentials
 from app.features.auth.repository import SqlAlchemyUserRepository
 from app.features.auth.security import Argon2PasswordHasher
 from app.features.auth.service import AuthService
@@ -13,35 +11,40 @@ from app.features.auth.tokens import JwtTokenIssuer
 _session_factory = create_session_factory(engine)
 
 
-def provide_registration_service() -> Iterator[AuthService]:
-    uow = SqlAlchemyUnitOfWork(
-        session_factory=_session_factory,
-        busy_error_factory=DatabaseBusyError,
-    )
+class TransactionalAuthRepository:
+    """Short, independent transactions around auth persistence operations."""
 
-    with uow.write():
-        repository = SqlAlchemyUserRepository(uow.session)
-        service = AuthService(
-            user_repository=repository,
-            password_hasher=Argon2PasswordHasher(),
+    def __init__(self) -> None:
+        self.uow = SqlAlchemyUnitOfWork(
+            session_factory=_session_factory,
+            busy_error_factory=DatabaseBusyError,
         )
 
-        yield service
+    def get_by_email(self, email: str) -> User | None:
+        with self.uow.read():
+            return SqlAlchemyUserRepository(self.uow.session).get_by_email(email)
 
-        uow.commit()
+    def get_credentials_by_email(self, email: str) -> UserCredentials | None:
+        with self.uow.read():
+            return SqlAlchemyUserRepository(self.uow.session).get_credentials_by_email(email)
+
+    def get_by_id(self, user_id: int) -> User | None:
+        with self.uow.read():
+            return SqlAlchemyUserRepository(self.uow.session).get_by_id(user_id)
+
+    def create(self, data: NewUser) -> User:
+        with self.uow.write():
+            user = SqlAlchemyUserRepository(self.uow.session).create(data)
+            self.uow.commit()
+            return user
 
 
-def provide_login_service() -> Iterator[AuthService]:
-    uow = SqlAlchemyUnitOfWork(
-        session_factory=_session_factory,
-        busy_error_factory=DatabaseBusyError,
-    )
+def provide_registration_service() -> AuthService:
+    return AuthService(TransactionalAuthRepository(), Argon2PasswordHasher())
 
-    with uow.read():
-        yield AuthService(
-            user_repository=SqlAlchemyUserRepository(uow.session),
-            password_hasher=Argon2PasswordHasher(),
-        )
+
+def provide_login_service() -> AuthService:
+    return AuthService(TransactionalAuthRepository(), Argon2PasswordHasher())
 
 
 def provide_token_issuer() -> JwtTokenIssuer:

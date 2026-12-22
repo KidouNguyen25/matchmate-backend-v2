@@ -9,10 +9,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from app.domain.errors import DatabaseBusyError, DomainError
+from app.features.auth.admission import AuthOverloadedError
 from app.features.auth.contracts import (
     EmailAlreadyExistsError,
     InvalidCredentialsError,
 )
+from app.features.auth.rate_limit import RateLimitedError
 from app.features.sessions.session_contracts import SessionError
 
 _HTTP_STATUS = {
@@ -89,6 +91,26 @@ def register_error_handlers(app: FastAPI) -> None:
             code="DATABASE_BUSY",
             message="Hệ thống đang bận, vui lòng thử lại",
             headers={"Retry-After": "1"},
+        )
+
+    @app.exception_handler(AuthOverloadedError)
+    async def auth_overloaded(request: Request, exc: AuthOverloadedError) -> JSONResponse:
+        return make_error_response(
+            request,
+            status_code=503,
+            code="AUTH_OVERLOADED",
+            message="Hệ thống đang xử lý quá nhiều lượt đăng nhập, vui lòng thử lại",
+            headers={"Retry-After": str(exc.retry_after)},
+        )
+
+    @app.exception_handler(RateLimitedError)
+    async def rate_limited(request: Request, exc: RateLimitedError) -> JSONResponse:
+        return make_error_response(
+            request,
+            status_code=429,
+            code="RATE_LIMITED",
+            message="Quá nhiều yêu cầu, vui lòng thử lại sau",
+            headers={"Retry-After": str(exc.retry_after)},
         )
 
     @app.exception_handler(RequestValidationError)
