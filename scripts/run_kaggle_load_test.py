@@ -180,6 +180,7 @@ def run_case(profile, users, output, seed):
             "MM_LOAD_USERS": str(users),
             "MM_LOAD_SEED": str(seed),
             "MM_LOAD_PRELOGIN": "1" if prelogin else "0",
+            "AUTH_RATE_LIMIT_PER_MINUTE": "0",
         }
         login_phase_seconds = 0.0
         login_errors = {}
