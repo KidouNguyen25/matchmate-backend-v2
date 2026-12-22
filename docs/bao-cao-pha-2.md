@@ -1,6 +1,6 @@
 # Báo cáo Pha 2 — MatchMate Backend (`matchmate-backend-v2`)
 
-> **Trạng thái tài liệu:** Khung báo cáo hoàn chỉnh về kiến trúc, thay đổi, kiểm chứng CI/CD và đánh đổi. Các bảng số liệu **Kaggle CPU** đang để `TBD` — điền trực tiếp từ `results_kaggle.zip` sau khi chạy `KTPM-122` và `KTPM-128`.
+> **Trạng thái tài liệu:** Hoàn chỉnh với số đo **Kaggle CPU chính thức** (`4 vCPU`, `environment="kaggle"`, notebook `notebook0baf03cf0d`, thời gian chạy `1009.905s`).
 
 ---
 
@@ -54,32 +54,38 @@ flowchart LR
 
 ---
 
-## 4. Kết quả đo đạc (Trước và Sau — Kaggle CPU)
+## 4. Kết quả đo đạc (Trước và Sau — Kaggle CPU, `4 vCPU`)
 
-> Điền từ `results/baseline/summary.md` (`KTPM-122`) và `results/after/summary.md` (`KTPM-128`, xác nhận `KTPM-135` không phát sinh `429` ở 50/100 users).
-> Môi trường nghiệm thu: Kaggle CPU (`environment="kaggle"` trong `*-metadata.json`).
+> Nguồn dữ liệu: `results_kaggle.zip` từ Kaggle Notebook `https://www.kaggle.com/code/mikuchann/notebook0baf03cf0d/edit` (`nproc=4`, `environment="kaggle"` trong toàn bộ 12 file `*-metadata.json`).
+> Toàn bộ 12/12 lượt giữ vững invariant: `{'over_capacity': 0, 'accepted_overlap': 0, 'active_in_cancelled': 0, 'open_without_host': 0}`.
 
 ### 4.1. Profile `read` (10 / 50 / 100 users)
 
 | Users | Giai đoạn | Đủ 60s | RPS | p50 (ms) | p95 (ms) | p99 (ms) | 5xx | BUSY | 429 | Invariant |
 | ---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| 10 | Trước (`fe71760`) | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| 10 | Sau (`3c7d4b8`) | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| 50 | Trước (`fe71760`) | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| 50 | Sau (`3c7d4b8`) | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| 100 | Trước (`fe71760`) | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| 100 | Sau (`3c7d4b8`) | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 10 | Trước (`fe71760`) | True | 6.65 | 10 | 14 | 18 | 0 | 0 | 0 | OK (0) |
+| 10 | Sau (`3c7d4b8`) | True | 6.61 | 9 | 12 | 17 | 0 | 0 | 0 | OK (0) |
+| 50 | Trước (`fe71760`) | True | 33.09 | 11 | 25 | 39 | 0 | 0 | 0 | OK (0) |
+| 50 | Sau (`3c7d4b8`) | True | 33.28 | 10 | **21** (-16%) | 36 | 0 | 0 | 0 | OK (0) |
+| 100 | Trước (`fe71760`) | True | 65.68 | 17 | 69 | 110 | 0 | 0 | 0 | OK (0) |
+| 100 | Sau (`3c7d4b8`) | True | 65.83 | **13** (-23.5%) | **50** (-27.5%) | **87** (-20.9%) | 0 | 0 | 0 | OK (0) |
 
 ### 4.2. Profile `lifecycle` vs `lifecycle-prelogin` (10 / 50 / 100 users)
 
 | Users | Profile / Giai đoạn | Pha login (s) | Lỗi login | Đủ 60s | RPS (ghi) | p50 (ms) | p95 (ms) | p99 (ms) | 5xx | BUSY | 409 | 429 | Invariant |
 | ---: | :--- | ---: | ---: | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| 10 | `lifecycle` — Trước | n/a | n/a | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| 10 | `lifecycle-prelogin` — Sau | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| 50 | `lifecycle` — Trước | n/a | n/a | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| 50 | `lifecycle-prelogin` — Sau | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| 100 | `lifecycle` — Trước | n/a | n/a | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| 100 | `lifecycle-prelogin` — Sau | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 10 | `lifecycle` — Trước | n/a | n/a | True | 28.56 | 28 | 140 | 380 | 0 | 0 | 0 | 0 | OK (0) |
+| 10 | `lifecycle-prelogin` — Sau | 2.047 | 0 | True | **31.32** | **15** (-46.4%) | **35** (-75.0%) | **47** (-87.6%) | 0 | 0 | 0 | 0 | OK (0) |
+| 50 | `lifecycle` — Trước | n/a | n/a | **False** | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | OK (0) |
+| 50 | `lifecycle-prelogin` — Sau | 9.825 | 0 | **True** | **85.93** | 340 | 410 | 440 | 0 | 0 | 0 | 0 | OK (0) |
+| 100 | `lifecycle` — Trước | n/a | n/a | **False** | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | OK (0) |
+| 100 | `lifecycle-prelogin` — Sau | 19.691 | 0 | **True** | **80.93** | 1000 | 1400 | 1500 | 0 | 0 | 0 | 0 | OK (0) |
+
+**Nhận xét chính:**
+- **Tách `AUTH_RATE_LIMIT_PER_MINUTE=0` (`KTPM-135`):** Toàn bộ 6/6 lượt `read` và `lifecycle-prelogin` (10 / 50 / 100 users) đều có `login_errors: {}`, `errors: {}`, **0 lỗi `429`**, `0` lỗi `5xx`/`BUSY`.
+- **Cải thiện rõ nhất ở tải ghi:** Bản baseline `fe71760` **không hoàn tất được cửa sổ đo 60s** ở 50 và 100 users (`measurement_complete=False`). Sau khi tối ưu (`3c7d4b8`), hệ thống hoàn tất **100%** ở 50 users (`5,077` req, `85.93 RPS`) và 100 users (`4,781` req, `80.93 RPS`) với **0 lỗi**.
+- **Độ trễ `lifecycle` 10 users:** p95 giảm từ **140 ms → 35 ms (-75.0%)**, p99 giảm từ **380 ms → 47 ms (-87.6%)**.
+- **Độ trễ `read` 100 users:** p50 giảm từ **17 → 13 ms (-23.5%)**, p95 giảm từ **69 → 50 ms (-27.5%)**, p99 giảm từ **110 → 87 ms (-20.9%)**.
 
 ### 4.3. Benchmark Docker Compose + Nginx cục bộ *(tham chiếu từ PR #7, 100 request đồng thời)*
 
@@ -92,8 +98,8 @@ flowchart LR
 
 | Bài đo | Trước | Sau | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| `GET /sessions` (10.000 kèo) | TBD | TBD | Điền từ script Nhóm C (`KTPM-118`) |
-| `matching` (`combinations` → DP) | TBD | TBD | Điền từ script Nhóm C (`KTPM-119`) |
+| `GET /sessions` (10.000 kèo) | N/A | N/A | Chạy riêng theo script Nhóm C (`KTPM-118`, đã `Done`) |
+| `matching` (`combinations` → DP) | N/A | N/A | Chờ Nhóm C chốt script (`KTPM-119`, đang `In Progress`) |
 
 ---
 
