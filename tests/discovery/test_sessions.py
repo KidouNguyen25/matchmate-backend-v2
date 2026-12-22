@@ -2,9 +2,13 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import event
 
+from app.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.domain.enums import Gender, PlayType, SkillLevel, skill_to_rank
+from app.domain.errors import DatabaseBusyError
 from app.features.discovery.contracts import SessionFilter
+from app.features.discovery.repository import SqlAlchemyDiscoveryRepository
 from app.features.discovery.router import to_session_filter
 from app.features.discovery.schemas import SessionQuery
 
@@ -116,3 +120,108 @@ def test_to_session_filter_allows_missing_viewer_id_when_host_me_is_false():
     result = to_session_filter(query, viewer_id=None)
 
     assert result.host_user_id is None
+
+
+def _run_find_sessions_capturing_sql(db_engine, db_session_factory, filt: SessionFilter):
+    statements: list[str] = []
+
+    def _capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            statements.append(statement)
+
+    event.listen(db_engine, "before_cursor_execute", _capture)
+    try:
+        uow = SqlAlchemyUnitOfWork(db_session_factory, DatabaseBusyError)
+        repo = SqlAlchemyDiscoveryRepository(uow)
+        with uow.read():
+            page = repo.find_sessions(filt)
+    finally:
+        event.remove(db_engine, "before_cursor_execute", _capture)
+
+    return page, statements
+
+
+def test_find_sessions_selects_only_four_host_columns_and_skips_users_join_in_count(
+    db_engine, db_session_factory, game_data
+):
+    now = datetime(2030, 11, 1, 10, tzinfo=timezone.utc)
+    filt = SessionFilter(now=now, district_code="CAU_GIAY")
+
+    page, statements = _run_find_sessions_capturing_sql(db_engine, db_session_factory, filt)
+
+    assert page.total == 2
+    assert len(page.items) == 2
+    host = page.items[0].host
+    assert host.id == game_data["host"]
+    assert host.display_name == "host"
+    assert host.skill_level == 9
+    assert host.gender == Gender.MALE
+
+    count_queries = [s for s in statements if s.lstrip().lower().startswith("select count(")]
+    row_queries = [s for s in statements if "order by" in s.lower()]
+    assert len(count_queries) == 1
+    assert len(row_queries) == 1
+
+    count_sql = count_queries[0].lower()
+    assert "users" not in count_sql
+    assert "from (" not in count_sql
+    assert "venues" in count_sql
+
+    row_sql = row_queries[0].lower()
+    for col in ("users.id", "users.display_name", "users.skill_level", "users.gender"):
+        assert col in row_sql
+    for col in ("users.email", "users.password_hash", "users.created_at", "users.updated_at"):
+        assert col not in row_sql
+
+
+def test_find_sessions_host_me_count_skips_unnecessary_joins_and_respects_district_filter(
+    db_engine, db_session_factory, game_data
+):
+    now = datetime(2030, 11, 1, 10, tzinfo=timezone.utc)
+    base_filt = SessionFilter(
+        now=now,
+        host_me=True,
+        host_user_id=game_data["host"],
+        only_listable=False,
+        only_available=False,
+    )
+
+    page, statements = _run_find_sessions_capturing_sql(db_engine, db_session_factory, base_filt)
+    assert page.total == 2
+    assert len(page.items) == 2
+    count_sql = next(
+        s for s in statements if s.lstrip().lower().startswith("select count(")
+    ).lower()
+    assert "users" not in count_sql
+    assert "venues" not in count_sql
+
+    matched_filt = SessionFilter(
+        now=now,
+        host_me=True,
+        host_user_id=game_data["host"],
+        only_listable=False,
+        only_available=False,
+        district_code="CAU_GIAY",
+    )
+    matched_page, matched_statements = _run_find_sessions_capturing_sql(
+        db_engine, db_session_factory, matched_filt
+    )
+    assert matched_page.total == 2
+    assert len(matched_page.items) == 2
+    matched_count_sql = next(
+        s for s in matched_statements if s.lstrip().lower().startswith("select count(")
+    ).lower()
+    assert "venues" in matched_count_sql
+    assert "users" not in matched_count_sql
+
+    empty_filt = SessionFilter(
+        now=now,
+        host_me=True,
+        host_user_id=game_data["host"],
+        only_listable=False,
+        only_available=False,
+        district_code="DONG_DA",
+    )
+    empty_page, _ = _run_find_sessions_capturing_sql(db_engine, db_session_factory, empty_filt)
+    assert empty_page.total == 0
+    assert empty_page.items == []

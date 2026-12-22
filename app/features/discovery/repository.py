@@ -1,7 +1,6 @@
 from datetime import datetime
 
 from sqlalchemy import case, func, select, update
-from sqlalchemy.orm import aliased
 
 from app.db.models import (
     MatchingRequestModel,
@@ -45,7 +44,7 @@ def to_venue_record(m: VenueModel) -> VenueRecord:
         is_active=m.is_active,
     )
 
-
+# Cần một lớp khác để chỉ lấy 4 cột từ bảng `users`
 def to_player_summary(m: UserModel) -> PlayerSummary:
     return PlayerSummary(
         id=m.id, display_name=m.display_name, skill_level=m.skill_level, gender=m.gender
@@ -74,13 +73,12 @@ def to_matching_record(m: MatchingRequestModel) -> MatchingRequestRecord:
 def to_session_record(
     session_m: SessionModel,
     venue_m: VenueModel,
-    host_m: UserModel,
+    host: PlayerSummary,
     accepted_count: int,
     now: datetime,
 ) -> SessionRecord:
     capacity = CAPACITY[PlayType(session_m.play_type)]
     remaining_capacity = capacity - accepted_count
-    host = to_player_summary(host_m)
     venue = to_venue_record(venue_m)
     status = SessionStatus(session_m.status)
     display_status = compute_display_status(
@@ -155,7 +153,6 @@ class SqlAlchemyDiscoveryRepository:
                 offset=filter.offset,
             )
 
-        host = aliased(UserModel)
         accepted_count = (
             select(func.count())
             .where(
@@ -169,22 +166,6 @@ class SqlAlchemyDiscoveryRepository:
         capacity = case(
             (SessionModel.play_type == PlayType.SINGLES.value, CAPACITY[PlayType.SINGLES]),
             else_=CAPACITY[PlayType.DOUBLES],
-        )
-        base = (
-            select(
-                SessionModel,
-                VenueModel,
-                host,
-                accepted_count.label("accepted_count"),
-            )
-            .join(
-                VenueModel,
-                VenueModel.id == SessionModel.venue_id,
-            )
-            .join(
-                host,
-                host.id == SessionModel.host_user_id,
-            )
         )
 
         conds = []
@@ -251,30 +232,65 @@ class SqlAlchemyDiscoveryRepository:
         if filter.only_available:
             conds.append(accepted_count < capacity)
 
-        # Đếm tổng số kèo thỏa mãn toàn bộ điều kiện
-        filtered = base.where(*conds).subquery()
+        # Đếm tổng số kèo thỏa mãn điều kiện, không JOIN users và không lồng subquery thừa.
+        count_stmt = select(func.count()).select_from(SessionModel)
+        if filter.only_listable or filter.district_code:
+            count_stmt = count_stmt.join(
+                VenueModel,
+                VenueModel.id == SessionModel.venue_id,
+            )
+        total = session.scalar(count_stmt.where(*conds)) or 0
 
-        total = session.scalar(select(func.count()).select_from(filtered)) or 0
-
-        rows = session.execute(
-            base.where(*conds)
+        rows_stmt = (
+            select(
+                SessionModel,
+                VenueModel,
+                UserModel.id.label("host_id"),
+                UserModel.display_name.label("host_display_name"),
+                UserModel.skill_level.label("host_skill_level"),
+                UserModel.gender.label("host_gender"),
+                accepted_count.label("accepted_count"),
+            )
+            .join(
+                VenueModel,
+                VenueModel.id == SessionModel.venue_id,
+            )
+            .join(
+                UserModel,
+                UserModel.id == SessionModel.host_user_id,
+            )
+            .where(*conds)
             .order_by(
                 SessionModel.starts_at,
                 SessionModel.id,
             )
             .limit(filter.limit)
             .offset(filter.offset)
-        ).all()
+        )
+        rows = session.execute(rows_stmt).all()
 
         items = [
             to_session_record(
                 session_m=session_m,
                 venue_m=venue_m,
-                host_m=host_m,
+                host=PlayerSummary(
+                    id=host_id,
+                    display_name=host_display_name,
+                    skill_level=host_skill_level,
+                    gender=Gender(host_gender),
+                ),
                 accepted_count=count,
                 now=filter.now,
             )
-            for session_m, venue_m, host_m, count in rows
+            for (
+                session_m,
+                venue_m,
+                host_id,
+                host_display_name,
+                host_skill_level,
+                host_gender,
+                count,
+            ) in rows
         ]
 
         return Page(
