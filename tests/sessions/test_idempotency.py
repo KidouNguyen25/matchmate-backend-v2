@@ -212,3 +212,43 @@ def test_concurrent_requests_with_same_key_create_single_session(
     assert [response.status_code for response in responses] == [201, 201]
     assert responses[0].json() == responses[1].json()
     assert count_sessions(db_session_factory) == before + 1
+
+
+def test_expired_keys_of_other_users_are_purged(
+    client, auth_headers, game_data, db_session_factory
+):
+    created = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    with db_session_factory() as db:
+        db.add(
+            IdempotencyKeyModel(
+                key="old-key",
+                user_id=game_data["other"],
+                method="POST",
+                path="/sessions",
+                request_hash="0" * 64,
+                response_status=201,
+                response_body="{}",
+                created_at=created,
+            )
+        )
+        db.commit()
+
+    response = client.post(
+        "/sessions",
+        json=session_payload(game_data["venue"]),
+        headers=auth_headers(game_data["host"]) | {"Idempotency-Key": "new-key"},
+    )
+    assert response.status_code == 201, response.text
+    with db_session_factory() as db:
+        assert db.scalars(select(IdempotencyKeyModel.key)).all() == ["new-key"]
+
+
+@pytest.mark.parametrize("field", ["title", "notes"])
+def test_nul_character_returns_422(client, auth_headers, game_data, field):
+    response = client.post(
+        "/sessions",
+        json=session_payload(game_data["venue"], **{field: "\x00"}),
+        headers=auth_headers(game_data["host"]),
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
