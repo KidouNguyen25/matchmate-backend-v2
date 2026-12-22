@@ -1,4 +1,5 @@
 import random
+import time
 from datetime import datetime, timedelta, timezone
 from itertools import combinations
 
@@ -505,3 +506,130 @@ def test_find_group_matches_independent_oracle_over_3000_random_cases():
     assert total_cases > 3000
     for key, count in counts.items():
         assert count >= 200, f"Low coverage for {key}: {count}"
+
+
+def test_find_group_dp_handles_large_doubles_pool_efficiently():
+    caller, caller_req = _make_pair(
+        user_id=1,
+        request_id=9000,
+        skill_level=10,
+        gender=Gender.MALE,
+        gender_policy=GenderPolicy.ANY,
+        budget_max_vnd=60000,
+        play_type=PlayType.DOUBLES,
+        proposed_fee_male_vnd=50000,
+        proposed_fee_female_vnd=40000,
+    )
+
+    def _ineligible(idx: int) -> MatchingCandidate:
+        if idx % 3 == 0:
+            return _make_candidate(
+                user_id=idx + 2,
+                request_id=idx + 1,
+                skill_level=10,
+                gender=Gender.MALE,
+                budget_max_vnd=49999,
+                created_at=_BASE_CREATED + timedelta(seconds=idx),
+            )
+        if idx % 3 == 1:
+            return _make_candidate(
+                user_id=idx + 2,
+                request_id=idx + 1,
+                skill_level=13,
+                gender=Gender.MALE,
+                budget_max_vnd=60000,
+                created_at=_BASE_CREATED + timedelta(seconds=idx),
+            )
+        return _make_candidate(
+            user_id=idx + 2,
+            request_id=idx + 1,
+            skill_level=10,
+            gender=Gender.FEMALE,
+            gender_policy=GenderPolicy.FEMALE_ONLY,
+            budget_max_vnd=60000,
+            created_at=_BASE_CREATED + timedelta(seconds=idx),
+        )
+
+    # 1. Pool lớn (500 ứng viên) không có bộ 3 hợp lệ dù có 2 ứng viên hợp lệ (rank 8 và 12).
+    unmatched_pool = [
+        _make_candidate(
+            user_id=2,
+            request_id=1,
+            skill_level=8,
+            gender=Gender.MALE,
+            budget_max_vnd=60000,
+            created_at=_BASE_CREATED,
+        ),
+        _make_candidate(
+            user_id=3,
+            request_id=2,
+            skill_level=12,
+            gender=Gender.MALE,
+            budget_max_vnd=60000,
+            created_at=_BASE_CREATED + timedelta(seconds=1),
+        ),
+        *(_ineligible(i) for i in range(2, 500)),
+    ]
+    start = time.perf_counter()
+    assert find_group(caller, caller_req, unmatched_pool) is None
+    assert time.perf_counter() - start < 0.5
+
+    # 2. Pool lớn khớp muộn: kết hợp ứng viên rank 8 sớm nhất (ID 2) với 2 ứng viên rank 10 cuối.
+    late_match_pool = [
+        _make_candidate(
+            user_id=2,
+            request_id=1,
+            skill_level=8,
+            gender=Gender.MALE,
+            budget_max_vnd=60000,
+            created_at=_BASE_CREATED,
+        ),
+        _make_candidate(
+            user_id=3,
+            request_id=2,
+            skill_level=12,
+            gender=Gender.MALE,
+            budget_max_vnd=60000,
+            created_at=_BASE_CREATED + timedelta(seconds=1),
+        ),
+        *(_ineligible(i) for i in range(2, 497)),
+        *(
+            _make_candidate(
+                user_id=499 + j,
+                request_id=498 + j,
+                skill_level=10,
+                gender=Gender.MALE,
+                budget_max_vnd=60000,
+                created_at=_BASE_CREATED + timedelta(seconds=497 + j),
+            )
+            for j in range(3)
+        ),
+    ]
+    start = time.perf_counter()
+    late_result = find_group(caller, caller_req, late_match_pool)
+    assert time.perf_counter() - start < 0.5
+    assert late_result is not None
+    assert [m.id for m in late_result.members] == [1, 2, 499, 500]
+
+    # 3. Pool lớn gồm 500 ứng viên đều hợp lệ (trộn thứ tự đầu vào), đối chiếu với oracle đầu pool.
+    rng = random.Random(117)
+    all_eligible = [
+        _make_candidate(
+            user_id=i + 2,
+            request_id=i + 1,
+            skill_level=8 + (i % 5),
+            gender=Gender.MALE if i % 2 == 0 else Gender.FEMALE,
+            gender_policy=GenderPolicy.ANY,
+            budget_max_vnd=60000,
+            created_at=_BASE_CREATED + timedelta(seconds=i),
+        )
+        for i in range(500)
+    ]
+    expected_head = _oracle_find_group_member_ids(caller, caller_req, all_eligible[:18])
+    rng.shuffle(all_eligible)
+    start = time.perf_counter()
+    eligible_result = find_group(caller, caller_req, all_eligible)
+    assert time.perf_counter() - start < 0.5
+    assert expected_head is not None
+    assert eligible_result is not None
+    assert [m.id for m in eligible_result.members] == expected_head
