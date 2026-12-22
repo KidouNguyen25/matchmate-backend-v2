@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from typing import Self
 
 from sqlalchemy.exc import DBAPIError
@@ -40,11 +40,27 @@ class SqlAlchemyUnitOfWork:
         return self._transaction(write=False)
 
     @contextmanager
+    def _write_turn(self, session: Session) -> Iterator[None]:
+        # SQLite chỉ có một writer và bên chờ phải thử lại theo chu kỳ, nên dễ chờ lâu dù khóa đã
+        # nhả. Xếp hàng trong tiến trình giúp lượt kế tiếp chạy ngay và chưa giữ connection.
+        options = session.get_bind().get_execution_options()
+        lock = options["write_lock"]
+        if not lock.acquire(timeout=options["write_lock_timeout"]):
+            raise self._busy_error_factory()
+        try:
+            yield
+        finally:
+            lock.release()
+
+    @contextmanager
     def _transaction(self, write: bool) -> Iterator[Self]:
         if self._session is not None:
             raise RuntimeError("Nested unit of work is not allowed")
 
-        with self._session_factory() as session:
+        with (
+            self._session_factory() as session,
+            self._write_turn(session) if write else nullcontext(),
+        ):
             self._session = session
             self._write_mode = write
             self._committed = False

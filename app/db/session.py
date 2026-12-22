@@ -1,6 +1,7 @@
 import math
 import os
 import sqlite3
+import threading
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, event
@@ -56,6 +57,11 @@ def create_db_engine(
     is_memory = _is_memory_database(make_url(database_url))
     engine_kwargs: dict[str, Any] = {
         "connect_args": {"check_same_thread": False},
+        # UnitOfWork xếp hàng thao tác ghi bằng khóa này trước khi lấy connection.
+        "execution_options": {
+            "write_lock": threading.Lock(),
+            "write_lock_timeout": busy_timeout / 1000,
+        },
     }
     if not is_memory:
         # Đặt cấu hình QueuePool tường minh thay vì dùng mặc định của SQLAlchemy.

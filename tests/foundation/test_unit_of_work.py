@@ -1,4 +1,5 @@
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -215,3 +216,32 @@ def test_pool_timeout_raises_busy_error_and_allows_reuse(tmp_path: Path) -> None
         assert count_venues(factory) == 1
     finally:
         limited_engine.dispose()
+
+
+def test_waiting_writer_does_not_hold_a_connection(tmp_path: Path) -> None:
+    """Thao tác ghi đang xếp hàng không chiếm connection; quá hạn thì báo bận và dùng lại được."""
+    engine = create_db_engine(f"sqlite:///{tmp_path / 'queue.db'}", busy_timeout=50)
+    VenueModel.metadata.create_all(engine)
+    factory = create_session_factory(engine)
+    checked_out = []
+
+    class QueueFull(Exception):
+        def __init__(self) -> None:
+            checked_out.append(engine.pool.checkedout())
+
+    def write(name: str) -> None:
+        uow = SqlAlchemyUnitOfWork(factory, busy_error_factory=QueueFull)
+        with uow.write():
+            uow.session.add(make_venue(name))
+            uow.commit()
+
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with SqlAlchemyUnitOfWork(factory, busy_error_factory=QueueFull).write():
+                with pytest.raises(QueueFull):
+                    pool.submit(write, "Sân bị từ chối").result(timeout=5)
+            pool.submit(write, "Sân sau khi đến lượt").result(timeout=5)
+        assert checked_out == [1]
+        assert count_venues(factory) == 1
+    finally:
+        engine.dispose()
