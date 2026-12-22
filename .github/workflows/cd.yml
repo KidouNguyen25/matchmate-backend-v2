@@ -249,13 +249,20 @@ jobs:
             SSH_PORT="${DEPLOY_SSH_PORT:-22}"
             APP_DIR="${DEPLOY_APP_DIR:-~/matchmate-backend}"
             SSH_OPTS=(-i "${SSH_DIR}/id_deploy" -p "${SSH_PORT}")
+            SCP_OPTS=(-i "${SSH_DIR}/id_deploy" -P "${SSH_PORT}")
 
             if [ -n "${DEPLOY_SSH_KNOWN_HOSTS}" ]; then
               printf '%s\n' "${DEPLOY_SSH_KNOWN_HOSTS}" > "${SSH_DIR}/known_hosts"
               SSH_OPTS+=(-o StrictHostKeyChecking=yes -o UserKnownHostsFile="${SSH_DIR}/known_hosts")
+              SCP_OPTS+=(-o StrictHostKeyChecking=yes -o UserKnownHostsFile="${SSH_DIR}/known_hosts")
             else
               SSH_OPTS+=(-o StrictHostKeyChecking=accept-new)
+              SCP_OPTS+=(-o StrictHostKeyChecking=accept-new)
             fi
+
+            ssh "${SSH_OPTS[@]}" "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" "mkdir -p ${APP_DIR}/nginx"
+            scp "${SCP_OPTS[@]}" compose.yaml "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}:${APP_DIR}/compose.yaml"
+            scp "${SCP_OPTS[@]}" nginx/default.conf "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}:${APP_DIR}/nginx/default.conf"
 
             {
               printf 'APP_DIR=%q\n' "${APP_DIR}"
@@ -267,9 +274,10 @@ jobs:
           cd "${APP_DIR/#\~/$HOME}"
           printf '%s' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
           export BACKEND_IMAGE="${IMAGE_REF}"
-          docker compose pull api
-          docker compose run --rm api python -m scripts.seed
+          docker compose pull api nginx
+          docker compose run --rm --no-deps api python -m scripts.seed
           docker compose up -d --no-build --remove-orphans
+          docker compose exec -T nginx nginx -t
           REMOTE
             } | ssh "${SSH_OPTS[@]}" "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" 'bash -s'
             DEPLOY_MODE="SSH + Docker Compose"
