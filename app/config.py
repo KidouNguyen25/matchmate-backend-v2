@@ -11,9 +11,16 @@ class Settings:
     access_token_expire_seconds: int
 
 
+_dotenv_loaded = False
+
+
 def load_settings() -> Settings:
-    env_path = Path(__file__).resolve().parent.parent / ".env"
-    load_dotenv(env_path, override=False)
+    global _dotenv_loaded
+    if not _dotenv_loaded:
+        # Chỉ đọc .env một lần; các lần sau chỉ đọc biến môi trường trong bộ nhớ.
+        env_path = Path(__file__).resolve().parent.parent / ".env"
+        load_dotenv(env_path, override=False)
+        _dotenv_loaded = True
 
     secret = os.environ.get("JWT_SECRET_KEY", "")
     algorithm = os.environ.get("JWT_ALGORITHM", "HS256")
