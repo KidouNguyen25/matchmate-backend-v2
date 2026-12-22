@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from sqlalchemy import text
 
 from app.api.body_limit import BodyLimitMiddleware
+from app.api.cors import configure_cors
 from app.api.error_handlers import make_error_response, register_error_handlers
 from app.db.session import create_session_factory, engine
 from app.features.auth.admission import create_auth_admission
@@ -37,56 +38,60 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     engine.dispose()
 
 
-app = FastAPI(
-    lifespan=lifespan,
-    title="MatchMate",
-    version="0.0.1",
-    description="MatchMate Phase 1 backend.",
-)
-app.add_middleware(JwtMiddleware)
-app.add_middleware(BodyLimitMiddleware)
-
-register_error_handlers(app)
-
-app.include_router(create_auth_router(provide_registration_service))
-app.include_router(
-    create_login_router(
-        provide_login_service,
-        provide_token_issuer,
+def create_app() -> FastAPI:
+    app = FastAPI(
+        lifespan=lifespan,
+        title="MatchMate",
+        version="0.0.1",
+        description="MatchMate Phase 2 backend.",
     )
-)
-app.include_router(create_discovery_router(provide_discovery_service))
-app.include_router(session_router)
-app.include_router(participation_router)
+    app.add_middleware(JwtMiddleware)
+    app.add_middleware(BodyLimitMiddleware)
+    configure_cors(app)
 
+    register_error_handlers(app)
 
-@app.get("/health", tags=["Technical"], summary="Application liveness")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-@app.get("/health/live", tags=["Technical"], summary="Application liveness probe")
-def health_live() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-@app.get(
-    "/health/ready",
-    tags=["Technical"],
-    summary="Application readiness probe",
-    response_model=dict[str, str],
-    responses={503: {"description": "Database is not ready"}},
-)
-def health_ready(request: Request) -> Any:
-    try:
-        with _session_factory() as session:
-            session.execute(text("SELECT 1")).scalar_one()
-    except Exception:
-        return make_error_response(
-            request,
-            status_code=503,
-            code="SERVICE_UNAVAILABLE",
-            message="Cơ sở dữ liệu chưa sẵn sàng",
-            headers={"Retry-After": "1"},
+    app.include_router(create_auth_router(provide_registration_service))
+    app.include_router(
+        create_login_router(
+            provide_login_service,
+            provide_token_issuer,
         )
-    return {"status": "ok"}
+    )
+    app.include_router(create_discovery_router(provide_discovery_service))
+    app.include_router(session_router)
+    app.include_router(participation_router)
+
+    @app.get("/health", tags=["Technical"], summary="Application liveness")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/health/live", tags=["Technical"], summary="Application liveness probe")
+    def health_live() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get(
+        "/health/ready",
+        tags=["Technical"],
+        summary="Application readiness probe",
+        response_model=dict[str, str],
+        responses={503: {"description": "Database is not ready"}},
+    )
+    def health_ready(request: Request) -> Any:
+        try:
+            with _session_factory() as session:
+                session.execute(text("SELECT 1")).scalar_one()
+        except Exception:
+            return make_error_response(
+                request,
+                status_code=503,
+                code="SERVICE_UNAVAILABLE",
+                message="Cơ sở dữ liệu chưa sẵn sàng",
+                headers={"Retry-After": "1"},
+            )
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()
