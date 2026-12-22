@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MatchMate",
-    "description": "MatchMate Phase 1 backend.",
+    "description": "MatchMate Phase 2 backend.",
     "version": "0.0.1"
   },
   "paths": {
