@@ -5,6 +5,21 @@ services:
     restart: unless-stopped
     expose:
       - "8000"
+    command:
+      - python
+      - -m
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --workers
+      - "1"
+      - --no-access-log
+      - --proxy-headers
+      - --forwarded-allow-ips
+      - ${FORWARDED_ALLOW_IPS:-*}
     environment:
       DATABASE_URL: sqlite:////app/data/matchmate.db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Run python -m scripts.init_env first}
