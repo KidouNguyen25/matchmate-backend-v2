@@ -1,11 +1,14 @@
 """Smoke test cho app thật; mỗi feature kiểm contract route của mình."""
 
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
 from app import main as app_main
 from app.db.session import create_db_engine, create_session_factory
-from app.main import app
+from app.main import REQUIRED_TABLES, app
 
 
 def test_health() -> None:
@@ -28,10 +31,54 @@ def test_health_live_does_not_touch_database(monkeypatch) -> None:
             assert response.json() == {"status": "ok"}
 
 
-def test_health_ready_returns_200_when_database_is_reachable(client) -> None:
+def test_health_ready_returns_200_when_database_is_initialized(client) -> None:
     response = client.get("/health/ready")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_health_ready_returns_503_on_empty_database_while_live_stays_200(
+    tmp_path: Path, monkeypatch
+) -> None:
+    empty_engine = create_db_engine(f"sqlite:///{tmp_path / 'empty.db'}")
+    monkeypatch.setattr(app_main, "_session_factory", create_session_factory(empty_engine))
+
+    try:
+        with TestClient(app) as client:
+            ready = client.get("/health/ready")
+            live = client.get("/health/live")
+            legacy = client.get("/health")
+
+        assert ready.status_code == 503
+        assert ready.headers["Retry-After"] == "1"
+        error = ready.json()["error"]
+        assert error["code"] == "SERVICE_UNAVAILABLE"
+        assert error["request_id"] == ready.headers["X-Request-ID"]
+        assert live.status_code == 200
+        assert live.json() == {"status": "ok"}
+        assert legacy.status_code == 200
+        assert legacy.json() == {"status": "ok"}
+    finally:
+        empty_engine.dispose()
+
+
+@pytest.mark.parametrize("missing_table", sorted(REQUIRED_TABLES))
+def test_health_ready_returns_503_when_any_required_table_is_missing(
+    client, db_engine, missing_table: str
+) -> None:
+    with db_engine.begin() as connection:
+        connection.exec_driver_sql("PRAGMA foreign_keys = OFF")
+        connection.exec_driver_sql(f'DROP TABLE "{missing_table}"')
+
+    ready = client.get("/health/ready")
+    live = client.get("/health/live")
+
+    assert ready.status_code == 503
+    assert ready.headers["Retry-After"] == "1"
+    assert ready.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
+    assert missing_table not in ready.text
+    assert live.status_code == 200
+    assert live.json() == {"status": "ok"}
 
 
 def test_health_ready_returns_503_on_database_error(client, monkeypatch) -> None:

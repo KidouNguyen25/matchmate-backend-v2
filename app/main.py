@@ -5,12 +5,20 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 
 from app.api.body_limit import BodyLimitMiddleware
 from app.api.cors import configure_cors
 from app.api.error_handlers import make_error_response, register_error_handlers
 from app.db.base import Base
+from app.db.models import (
+    IdempotencyKeyModel,
+    MatchingRequestModel,
+    ParticipationModel,
+    SessionModel,
+    UserModel,
+    VenueModel,
+)
 from app.db.session import create_session_factory, engine
 from app.features.auth.admission import create_auth_admission
 from app.features.auth.dependencies import (
@@ -27,6 +35,16 @@ from app.features.sessions.participation_router import router as participation_r
 from app.features.sessions.session_router import router as session_router
 
 _session_factory = create_session_factory(engine)
+REQUIRED_TABLES = frozenset(
+    {
+        UserModel.__tablename__,
+        VenueModel.__tablename__,
+        SessionModel.__tablename__,
+        ParticipationModel.__tablename__,
+        MatchingRequestModel.__tablename__,
+        IdempotencyKeyModel.__tablename__,
+    }
+)
 
 
 @asynccontextmanager
@@ -80,12 +98,18 @@ def create_app() -> FastAPI:
         responses={503: {"description": "Database is not ready"}},
     )
     def health_ready(request: Request) -> Any:
+        ready = False
         try:
             with _session_factory() as session:
-                # Đọc thử từng bảng để phát hiện DB chưa seed hoặc thiếu bảng, cột.
-                for table in Base.metadata.sorted_tables:
-                    session.execute(select(table).limit(1))
+                existing_tables = set(inspect(session.connection()).get_table_names())
+                if REQUIRED_TABLES.issubset(existing_tables):
+                    # Đọc thử từng bảng để phát hiện thiếu cột hoặc bảng không truy vấn được.
+                    for table in Base.metadata.sorted_tables:
+                        session.execute(select(table).limit(1))
+                    ready = True
         except Exception:
+            ready = False
+        if not ready:
             return make_error_response(
                 request,
                 status_code=503,
