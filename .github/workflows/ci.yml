@@ -253,7 +253,9 @@ jobs:
           set -euo pipefail
           api=http://127.0.0.1:8000
 
-          curl -fsS "${api}/openapi.json" | python3 -c 'import sys, json; spec = json.load(sys.stdin); assert "/sessions" in spec["paths"]'
+          curl -fsS "${api}/health/live" | python3 -c 'import sys, json; assert json.load(sys.stdin)["status"] == "ok"'
+          curl -fsS "${api}/health/ready" | python3 -c 'import sys, json; assert json.load(sys.stdin)["status"] == "ok"'
+          curl -fsS "${api}/openapi.json" | python3 -c 'import sys, json; spec = json.load(sys.stdin); assert "/sessions" in spec["paths"] and "/health/ready" in spec["paths"]'
           curl -fsS "${api}/venues" | python3 -c 'import sys, json; data = json.load(sys.stdin); assert data["total"] == 10'
 
           curl -fsS -X POST "${api}/auth/register" -H 'Content-Type: application/json' \
@@ -265,11 +267,24 @@ jobs:
 
           venue_id=$(curl -fsS "${api}/venues" | python3 -c 'import sys, json; print(json.load(sys.stdin)["items"][0]["id"])')
 
+          idem_key="ci-smoke-$(date +%s)"
+          payload="{\"venue_id\":${venue_id},\"title\":\"CI Smoke Session\",\"starts_at\":\"2030-11-02T12:00:00Z\",\"ends_at\":\"2030-11-02T14:00:00Z\",\"play_type\":\"DOUBLES\",\"fee_male_vnd\":60000,\"fee_female_vnd\":40000,\"min_level\":\"TB_MINUS\",\"max_level\":\"TB_PLUS\"}"
+
           session_id=$(curl -fsS -X POST "${api}/sessions" \
             -H "Authorization: Bearer ${token}" \
+            -H "Idempotency-Key: ${idem_key}" \
             -H 'Content-Type: application/json' \
-            -d "{\"venue_id\":${venue_id},\"title\":\"CI Smoke Session\",\"starts_at\":\"2030-11-02T12:00:00Z\",\"ends_at\":\"2030-11-02T14:00:00Z\",\"play_type\":\"DOUBLES\",\"fee_male_vnd\":60000,\"fee_female_vnd\":40000,\"min_level\":\"TB_MINUS\",\"max_level\":\"TB_PLUS\"}" \
+            -d "${payload}" \
             | python3 -c 'import sys, json; print(json.load(sys.stdin)["id"])')
+
+          replay_id=$(curl -fsS -X POST "${api}/sessions" \
+            -H "Authorization: Bearer ${token}" \
+            -H "Idempotency-Key: ${idem_key}" \
+            -H 'Content-Type: application/json' \
+            -d "${payload}" \
+            | python3 -c 'import sys, json; print(json.load(sys.stdin)["id"])')
+
+          test "${session_id}" = "${replay_id}"
 
           curl -fsS -H "Authorization: Bearer ${token}" "${api}/sessions?host_me=true" \
             | python3 -c "import sys, json; items = json.load(sys.stdin)['items']; assert any(i['id'] == ${session_id} for i in items)"
@@ -277,13 +292,34 @@ jobs:
           curl -fsS -X DELETE -H "Authorization: Bearer ${token}" "${api}/sessions/${session_id}" \
             | python3 -c 'import sys, json; assert json.load(sys.stdin)["display_status"] == "CANCELLED"'
 
+          # Nginx body size limit (>64 KiB -> 413 REQUEST_TOO_LARGE)
+          large_body=$(python3 -c 'import json; print(json.dumps({"email": "x" * 70000, "password": "pw"}))')
+          status_413=$(curl -sS -o /tmp/resp413.json -w '%{http_code}' -X POST "${api}/auth/login" \
+            -H 'Content-Type: application/json' -d "${large_body}")
+          test "${status_413}" = "413"
+          python3 -c 'import json; assert json.load(open("/tmp/resp413.json"))["error"]["code"] == "REQUEST_TOO_LARGE"'
+
+          # Nginx auth rate limit (burst > 10 -> 429 RATE_LIMITED)
+          got_429=0
+          for i in $(seq 1 35); do
+            code=$(curl -sS -o /tmp/resp429.json -w '%{http_code}' -X POST "${api}/auth/login" \
+              -H 'Content-Type: application/json' \
+              -d '{"email":"nobody@example.com","password":"wrong"}')
+            if [ "${code}" = "429" ]; then
+              got_429=1
+              break
+            fi
+          done
+          test "${got_429}" = "1"
+          python3 -c 'import json; assert json.load(open("/tmp/resp429.json"))["error"]["code"] == "RATE_LIMITED"'
+
       - name: Append Docker & Trivy summary
         if: always()
         run: |
           {
             echo "## Backend CI — Docker Smoke Test & Trivy Scan"
             echo ""
-            echo "- Smoke checks: \`/health\`, \`/openapi.json\`, \`/venues\` (10 seeded), \`/auth/register\`, \`/auth/login\`, \`POST /sessions\`, \`GET /sessions?host_me=true\`, \`DELETE /sessions/{id}\`"
+            echo "- Smoke checks: \`/health/live\`, \`/health/ready\`, \`/openapi.json\`, \`/venues\` (10 seeded), \`/auth/register\`, \`/auth/login\`, \`POST /sessions\` (+ \`Idempotency-Key\` replay), \`GET /sessions?host_me=true\`, \`DELETE /sessions/{id}\`, Nginx \`413\`/\`429\`"
             echo ""
             echo "<details><summary>Trivy container vulnerability report (CRITICAL, HIGH)</summary>"
             echo ""
@@ -298,7 +334,7 @@ jobs:
         if: failure()
         env:
           BACKEND_IMAGE: matchmate-backend:ci
-        run: docker compose logs api
+        run: docker compose logs api nginx
 
       - name: Clean up containers and volumes
         if: always()
