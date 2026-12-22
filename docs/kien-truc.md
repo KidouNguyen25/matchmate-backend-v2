@@ -34,7 +34,7 @@ Ba tầng: router (API), service (nghiệp vụ), repository (truy cập dữ li
 - Thao tác đọc mở bằng `BEGIN` để cả request nhìn cùng một snapshot.
 - SQLite chỉ có một writer. Chờ khóa quá `SQLITE_BUSY_TIMEOUT_MS` (mặc định 5000) hoặc hết kết nối trong pool quá `DB_POOL_TIMEOUT` thì trả `503 DATABASE_BUSY`.
 
-Đăng ký và tạo kèo mở transaction ghi ngay trong dependency, trước khi Pydantic kiểm body. Body sai vẫn không ghi gì, nhưng khi DB đang bận, client nhận 503 thay vì 422.
+Transaction được mở và đóng trong cùng thread xử lý request, không mở trong dependency dạng `yield`. Nếu không, request đang giữ khóa phải chờ thêm một thread và có thể kẹt khi thread pool đầy. Pydantic kiểm body trước khi mở transaction, nên body sai luôn nhận 422 kể cả khi DB đang bận.
 
 Hai lịch chồng nhau khi `start_a < end_b` và `start_b < end_a`, nên hai lịch nối tiếp không bị coi là chồng.
 

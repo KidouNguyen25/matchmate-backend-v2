@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any
 
@@ -33,6 +34,9 @@ class CreateSessionContext:
     clock: Clock
 
 
+# Mở transaction ngay trong thread của endpoint. Nếu mở ở Depends dạng yield, endpoint phải xin
+# thread thứ hai trong lúc giữ khóa/kết nối và có thể kẹt khi thread pool đã đầy.
+@contextmanager
 def provide_create_session_context() -> Iterator[CreateSessionContext]:
     uow = SqlAlchemyUnitOfWork(
         session_factory=_session_factory,
@@ -53,6 +57,7 @@ def provide_create_session_context() -> Iterator[CreateSessionContext]:
         uow.commit()
 
 
+@contextmanager
 def provide_create_session_service() -> Iterator[SessionService]:
     uow = SqlAlchemyUnitOfWork(
         session_factory=_session_factory,
@@ -68,6 +73,7 @@ def provide_create_session_service() -> Iterator[SessionService]:
         uow.commit()
 
 
+@contextmanager
 def provide_read_session_service() -> Iterator[SessionService]:
     uow = SqlAlchemyUnitOfWork(
         session_factory=_session_factory,
@@ -99,54 +105,51 @@ def create_session(
     payload: CreateSessionRequest,
     request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
-    context: CreateSessionContext = Depends(
-        provide_create_session_context,
-        scope="function",
-    ),
 ) -> Any:
     key = normalize_idempotency_key(idempotency_key)
     host_id = request.state.principal.id
 
-    if key is None:
+    with provide_create_session_context() as context:
+        if key is None:
+            session_id = context.service.create(
+                data=payload.to_input(),
+                host_id=host_id,
+            )
+            return SessionDetail.model_validate(context.service.get_detail(session_id, host_id))
+
+        now = context.clock.now()
+        request_hash = hash_request_body(payload.model_dump(mode="json"))
+        stored = context.idempotency.get_or_purge_expired(
+            user_id=host_id,
+            method="POST",
+            path="/sessions",
+            key=key,
+            request_hash=request_hash,
+            now=now,
+        )
+        if stored is not None:
+            return Response(
+                content=stored.body,
+                status_code=stored.status_code,
+                media_type="application/json",
+            )
+
         session_id = context.service.create(
             data=payload.to_input(),
             host_id=host_id,
         )
-        return SessionDetail.model_validate(context.service.get_detail(session_id, host_id))
-
-    now = context.clock.now()
-    request_hash = hash_request_body(payload.model_dump(mode="json"))
-    stored = context.idempotency.get_or_purge_expired(
-        user_id=host_id,
-        method="POST",
-        path="/sessions",
-        key=key,
-        request_hash=request_hash,
-        now=now,
-    )
-    if stored is not None:
-        return Response(
-            content=stored.body,
-            status_code=stored.status_code,
-            media_type="application/json",
+        detail = SessionDetail.model_validate(context.service.get_detail(session_id, host_id))
+        context.idempotency.save(
+            user_id=host_id,
+            method="POST",
+            path="/sessions",
+            key=key,
+            request_hash=request_hash,
+            status_code=status.HTTP_201_CREATED,
+            body=detail.model_dump_json(),
+            now=now,
         )
-
-    session_id = context.service.create(
-        data=payload.to_input(),
-        host_id=host_id,
-    )
-    detail = SessionDetail.model_validate(context.service.get_detail(session_id, host_id))
-    context.idempotency.save(
-        user_id=host_id,
-        method="POST",
-        path="/sessions",
-        key=key,
-        request_hash=request_hash,
-        status_code=status.HTTP_201_CREATED,
-        body=detail.model_dump_json(),
-        now=now,
-    )
-    return detail
+        return detail
 
 
 @router.get(
@@ -163,12 +166,11 @@ def create_session(
 def get_session_detail(
     session_id: Annotated[int, Path(gt=0, le=9223372036854775807)],
     request: Request,
-    service: SessionService = Depends(
-        provide_read_session_service,
-        scope="function",
-    ),
 ) -> SessionDetail:
-    return SessionDetail.model_validate(service.get_detail(session_id, request.state.principal.id))
+    with provide_read_session_service() as service:
+        return SessionDetail.model_validate(
+            service.get_detail(session_id, request.state.principal.id)
+        )
 
 
 @router.delete(
@@ -188,9 +190,6 @@ def get_session_detail(
 def cancel_session(
     session_id: Annotated[int, Path(gt=0, le=9223372036854775807)],
     request: Request,
-    service: SessionService = Depends(
-        provide_create_session_service,
-        scope="function",
-    ),
 ) -> SessionDetail:
-    return SessionDetail.model_validate(service.cancel(session_id, request.state.principal.id))
+    with provide_create_session_service() as service:
+        return SessionDetail.model_validate(service.cancel(session_id, request.state.principal.id))
