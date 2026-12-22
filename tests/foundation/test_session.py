@@ -4,9 +4,11 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 from sqlalchemy import event
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from sqlalchemy.pool import QueuePool
 
@@ -222,4 +224,7 @@ def test_runtime_engine_uses_explicit_test_database(tmp_path):
         check=True,
         env=os.environ | {"DATABASE_URL": database_url, "SQLITE_BUSY_TIMEOUT_MS": "1200"},
     )
-    assert json.loads(result.stdout) == {"url": database_url, "timeout": 1200}
+    payload = json.loads(result.stdout)
+    actual_db = Path(unquote(make_url(payload["url"]).database or "")).resolve()
+    assert actual_db == (tmp_path / "environment.db").resolve()
+    assert payload["timeout"] == 1200

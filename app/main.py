@@ -34,6 +34,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.auth_admission = create_auth_admission()
     yield
     application.state.auth_admission.shutdown()
+    engine.dispose()
 
 
 app = FastAPI(

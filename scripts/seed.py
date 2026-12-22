@@ -1,3 +1,5 @@
+import sys
+
 from sqlalchemy import select
 
 from app.db.base import Base
@@ -45,6 +47,8 @@ def seed_venue(db) -> tuple[int, int]:
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     try:
         Base.metadata.create_all(engine)
         session_factory = create_session_factory(engine)
