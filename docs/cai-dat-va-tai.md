@@ -44,6 +44,10 @@ python -m uvicorn app.main:app --reload --no-access-log
 | `DB_POOL_SIZE` | 10 | Số connection giữ sẵn trong pool |
 | `DB_MAX_OVERFLOW` | 20 | Số connection mở thêm tối đa khi vượt `DB_POOL_SIZE` |
 | `DB_POOL_TIMEOUT` | 10 | Thời gian tối đa (giây) chờ lấy connection từ pool |
+| `AUTH_RATE_LIMIT_PER_MINUTE` | 20 | Số lượt đăng nhập, và riêng số lượt đăng ký, mỗi phút của một IP. `0` là tắt |
+| `AUTH_MAX_CONCURRENT` | 4 | Số lượt đăng nhập, đăng ký xử lý cùng lúc |
+| `AUTH_MAX_WAITING` | 32 | Số lượt được xếp hàng; vượt quá trả `503 AUTH_OVERLOADED` |
+| `AUTH_QUEUE_TIMEOUT_SECONDS` | 2 | Thời gian xếp hàng tối đa (giây) |
 
 ## Demo
 
