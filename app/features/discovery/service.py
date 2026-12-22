@@ -1,5 +1,4 @@
 from dataclasses import replace
-from itertools import combinations
 
 from app.domain.enums import CloseReason, Gender, GenderPolicy, PlayType
 from app.domain.errors import DomainError
@@ -37,38 +36,27 @@ def fee_for(gender: Gender, fee_male_vnd: int, fee_female_vnd: int) -> int:
     return fee_male_vnd if gender == Gender.MALE else fee_female_vnd
 
 
-def group_is_valid(
-    members: list[tuple[PlayerSummary, MatchingRequestRecord]],
-    caller_request: MatchingRequestRecord,
-) -> bool:
-    if not members:
-        return False
+_MALE_BIT = 1
+_FEMALE_BIT = 2
 
-    users = [user for user, _ in members]
 
-    for user in users:
-        if user.gender not in (Gender.MALE, Gender.FEMALE):
-            return False
+def _gender_bit(gender: Gender) -> int:
+    return _MALE_BIT if gender == Gender.MALE else _FEMALE_BIT
 
-    ranks = [user.skill_level for user in users]
-    if max(ranks) - min(ranks) > MAX_RANK_SPREAD:
-        return False
 
-    requests = [request for _, request in members]
-    for request in requests:
-        for user in users:
-            if not policy_allows(request.gender_policy, user.gender):
-                return False
+def _merge_policy(current: GenderPolicy, incoming: GenderPolicy) -> GenderPolicy | None:
+    if current == GenderPolicy.ANY:
+        return incoming
+    if incoming == GenderPolicy.ANY or current == incoming:
+        return current
+    return None
 
-    for user, request in members:
-        fee = fee_for(
-            user.gender,
-            caller_request.proposed_fee_male_vnd,
-            caller_request.proposed_fee_female_vnd,
-        )
-        if fee > request.budget_max_vnd:
-            return False
 
+def _mask_satisfies_policy(gender_mask: int, policy: GenderPolicy) -> bool:
+    if policy == GenderPolicy.MALE_ONLY:
+        return (gender_mask & _FEMALE_BIT) == 0
+    if policy == GenderPolicy.FEMALE_ONLY:
+        return (gender_mask & _MALE_BIT) == 0
     return True
 
 
@@ -79,18 +67,95 @@ def find_group(
 ) -> MatchingSuggestion | None:
     capacity = CAPACITY[caller_request.play_type]
     need = capacity - 1
+    fee_male = caller_request.proposed_fee_male_vnd
+    fee_female = caller_request.proposed_fee_female_vnd
 
-    candidate_members = [(c.player, c.request) for c in candidates]
-    candidate_members.sort(key=lambda m: (m[1].created_at, m[1].id))
+    if caller.gender not in (Gender.MALE, Gender.FEMALE):
+        return None
+    if not policy_allows(caller_request.gender_policy, caller.gender):
+        return None
+    if fee_for(caller.gender, fee_male, fee_female) > caller_request.budget_max_vnd:
+        return None
 
-    caller_member = (caller, caller_request)
+    eligible = [
+        (c.player, c.request)
+        for c in candidates
+        if c.player.gender in (Gender.MALE, Gender.FEMALE)
+        and abs(c.player.skill_level - caller.skill_level) <= MAX_RANK_SPREAD
+        and policy_allows(caller_request.gender_policy, c.player.gender)
+        and policy_allows(c.request.gender_policy, caller.gender)
+        and policy_allows(c.request.gender_policy, c.player.gender)
+        and fee_for(c.player.gender, fee_male, fee_female) <= c.request.budget_max_vnd
+    ]
+    if len(eligible) < need:
+        return None
 
-    for combo in combinations(candidate_members, need):
-        group = [caller_member, *combo]
-        if group_is_valid(group, caller_request):
-            return build_suggestion(group, caller_request, capacity)
+    eligible.sort(key=lambda m: (m[1].created_at, m[1].id))
 
-    return None
+    # dp[k]: (min_rank, max_rank, gender_mask, policy_req) -> tuple chỉ số nhỏ nhất theo từ điển.
+    dp: list[dict[tuple[int, int, int, GenderPolicy], tuple[int, ...]]] = [{} for _ in range(need)]
+    init_state = (
+        caller.skill_level,
+        caller.skill_level,
+        _gender_bit(caller.gender),
+        caller_request.gender_policy,
+    )
+    dp[0][init_state] = ()
+    best_indices: tuple[int, ...] | None = None
+
+    for idx, (player, request) in enumerate(eligible):
+        rank = player.skill_level
+        gbit = _gender_bit(player.gender)
+        req_policy = request.gender_policy
+        improved = False
+
+        for k in range(need - 1, -1, -1):
+            layer = dp[k]
+            if not layer:
+                continue
+            cutoff = best_indices[:k] if best_indices is not None else None
+            next_layer = dp[k + 1] if k + 1 < need else None
+
+            for (min_r, max_r, gmask, policy_req), prefix in layer.items():
+                if cutoff is not None and prefix >= cutoff:
+                    continue
+
+                new_min = min_r if min_r < rank else rank
+                new_max = max_r if max_r > rank else rank
+                if new_max - new_min > MAX_RANK_SPREAD:
+                    continue
+
+                merged_policy = _merge_policy(policy_req, req_policy)
+                if merged_policy is None:
+                    continue
+
+                new_mask = gmask | gbit
+                if not _mask_satisfies_policy(new_mask, merged_policy):
+                    continue
+
+                candidate_tuple = (*prefix, idx)
+                if next_layer is None:
+                    if best_indices is None or candidate_tuple < best_indices:
+                        best_indices = candidate_tuple
+                        improved = True
+                else:
+                    new_state = (new_min, new_max, new_mask, merged_policy)
+                    existing = next_layer.get(new_state)
+                    if existing is None or candidate_tuple < existing:
+                        next_layer[new_state] = candidate_tuple
+
+        if improved and best_indices is not None:
+            for k in range(need):
+                cutoff = best_indices[:k]
+                dp[k] = {state: prefix for state, prefix in dp[k].items() if prefix < cutoff}
+            if not any(dp):
+                break
+
+    if best_indices is None:
+        return None
+
+    group = [(caller, caller_request), *(eligible[i] for i in best_indices)]
+    return build_suggestion(group, caller_request, capacity)
 
 
 def build_suggestion(
