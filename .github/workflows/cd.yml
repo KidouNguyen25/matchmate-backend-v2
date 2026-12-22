@@ -278,6 +278,7 @@ jobs:
           docker compose run --rm --no-deps api python -m scripts.seed
           docker compose up -d --no-build --remove-orphans
           docker compose exec -T nginx nginx -t
+          docker compose exec -T nginx nginx -s reload
           REMOTE
             } | ssh "${SSH_OPTS[@]}" "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" 'bash -s'
             DEPLOY_MODE="SSH + Docker Compose"
