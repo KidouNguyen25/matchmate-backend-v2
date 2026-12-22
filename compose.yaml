@@ -5,21 +5,6 @@ services:
     restart: unless-stopped
     expose:
       - "8000"
-    command:
-      - python
-      - -m
-      - uvicorn
-      - app.main:app
-      - --host
-      - 0.0.0.0
-      - --port
-      - "8000"
-      - --workers
-      - "1"
-      - --no-access-log
-      - --proxy-headers
-      - --forwarded-allow-ips
-      - ${FORWARDED_ALLOW_IPS:-*}
     environment:
       DATABASE_URL: sqlite:////app/data/matchmate.db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Run python -m scripts.init_env first}
@@ -29,6 +14,13 @@ services:
       DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-20}
       DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-10}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-20}
+      AUTH_MAX_CONCURRENT: ${AUTH_MAX_CONCURRENT:-4}
+      AUTH_MAX_WAITING: ${AUTH_MAX_WAITING:-32}
+      AUTH_QUEUE_TIMEOUT_SECONDS: ${AUTH_QUEUE_TIMEOUT_SECONDS:-2}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      # Only nginx can reach this service, and nginx overwrites X-Forwarded-For.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
     volumes:
       - matchmate_data:/app/data
     healthcheck:

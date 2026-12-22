@@ -18,6 +18,13 @@ def parse_iso_datetime(value):
     return value
 
 
+def reject_nul(value: str) -> str:
+    """SQLite coi NUL là hết chuỗi khi kiểm độ dài, nên chặn trước khi ghi."""
+    if "\x00" in value:
+        raise ValueError("Không được chứa ký tự NUL")
+    return value
+
+
 UtcDatetime = Annotated[AwareDatetime, BeforeValidator(parse_iso_datetime), AfterValidator(to_utc)]
 
 

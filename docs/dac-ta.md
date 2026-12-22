@@ -12,6 +12,7 @@
 - Xin tham gia tạo lượt `PENDING`, chưa giữ chỗ. Phí và giới tính lúc xin được lưu (`quoted_fee_vnd`, `gender_at_join`) và không tính lại sau đó.
 - Host không rút lượt riêng. Host phải hủy cả kèo.
 - Thao tác ghi dùng chung một transaction. Nếu chờ khóa ghi quá 5 giây, API trả `503 DATABASE_BUSY` kèm `Retry-After: 1`.
+- Gọi quá nhanh trả `429 RATE_LIMITED` kèm `Retry-After`. Mỗi IP có 20 lượt/phút cho đăng nhập và đăng ký. Khi chạy sau Nginx, mỗi IP có thêm giới hạn 20 request/giây cho các API còn lại, dồn nhanh tối đa thêm 100.
 - Xin lại sau khi rút hoặc bị từ chối tạo lượt mới. Lượt cũ giữ làm lịch sử.
 
 Trạng thái lượt: `PENDING`, `ACCEPTED`, `REJECTED`, `CANCELLED`. Trạng thái kèo trong DB: `OPEN`, `CANCELLED`.
@@ -111,4 +112,4 @@ Không đủ người thì `suggestion=null`, đó là kết quả bình thườ
 
 ## Khác
 
-`GET /health` và `GET /health/live` trả `{"status": "ok"}`, chỉ cho biết tiến trình chạy, không kiểm tra DB. `GET /health/ready` kiểm tra kết nối DB (`SELECT 1`), trả `200 {"status": "ok"}` khi sẵn sàng hoặc `503` khi DB lỗi.
+`GET /health` và `GET /health/live` trả `{"status": "ok"}`, chỉ cho biết tiến trình chạy, không kiểm tra DB. `GET /health/ready` đọc thử từng bảng, trả `200 {"status": "ok"}` khi sẵn sàng hoặc `503` khi DB lỗi hay thiếu bảng, cột.

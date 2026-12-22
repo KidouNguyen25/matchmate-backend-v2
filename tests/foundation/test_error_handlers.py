@@ -69,3 +69,28 @@ def test_pool_timeout_error_returns_503_database_busy():
     assert error["code"] == "DATABASE_BUSY"
     assert error["request_id"] == response.headers["X-Request-ID"]
     assert "QueuePool" not in response.text
+
+
+def test_internal_error_is_logged_with_request_id(caplog):
+    app = FastAPI()
+    register_error_handlers(app)
+
+    @app.get("/test")
+    def fail():
+        raise RuntimeError("chi tiết nội bộ")
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/test")
+    assert response.status_code == 500
+    assert response.headers["X-Request-ID"] in caplog.text
+    assert "RuntimeError" in caplog.text
+
+
+def test_failed_login_is_logged_without_email(client, caplog):
+    response = client.post(
+        "/auth/login", json={"email": "nobody@example.com", "password": "wrong-password"}
+    )
+    assert response.status_code == 401
+    assert response.headers["X-Request-ID"] in caplog.text
+    assert "nobody@example.com" not in caplog.text
+    assert "wrong-password" not in caplog.text

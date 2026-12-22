@@ -32,9 +32,9 @@ Ba tầng: router (API), service (nghiệp vụ), repository (truy cập dữ li
 
 - Thao tác ghi mở bằng `BEGIN IMMEDIATE`, đọc đồng hồ sau khi có khóa. Các bước kiểm tra và ghi dùng chung một connection, commit một lần. Lỗi thì rollback.
 - Thao tác đọc mở bằng `BEGIN` để cả request nhìn cùng một snapshot.
-- SQLite chỉ có một writer. Chờ khóa quá `SQLITE_BUSY_TIMEOUT_MS` (mặc định 5000) hoặc hết kết nối trong pool quá `DB_POOL_TIMEOUT` thì trả `503 DATABASE_BUSY`.
+- SQLite chỉ có một writer. Các thao tác ghi trong một tiến trình xếp hàng bằng khóa của engine trước khi lấy connection. Chờ khóa quá `SQLITE_BUSY_TIMEOUT_MS` (mặc định 5000) hoặc hết kết nối trong pool quá `DB_POOL_TIMEOUT` thì trả `503 DATABASE_BUSY`.
 
-Đăng ký và tạo kèo mở transaction ghi ngay trong dependency, trước khi Pydantic kiểm body. Body sai vẫn không ghi gì, nhưng khi DB đang bận, client nhận 503 thay vì 422.
+Transaction được mở và đóng trong cùng thread xử lý request, không mở trong dependency dạng `yield`. Nếu không, request đang giữ khóa phải chờ thêm một thread và có thể kẹt khi thread pool đầy. Pydantic kiểm body trước khi mở transaction, nên body sai luôn nhận 422 kể cả khi DB đang bận.
 
 Hai lịch chồng nhau khi `start_a < end_b` và `start_b < end_a`, nên hai lịch nối tiếp không bị coi là chồng.
 
@@ -60,7 +60,7 @@ Ràng buộc do DB giữ:
 - `uq_participations_active`: mỗi người chỉ có một lượt `PENDING` hoặc `ACCEPTED` trong một kèo. Lượt đã `REJECTED` hoặc `CANCELLED` vẫn được giữ.
 - `uq_matching_requests_active_user`: mỗi người chỉ có một nhu cầu matching `ACTIVE`.
 - `sessions`: đánh index `(status, starts_at)`, `(host_user_id, starts_at)` và `(venue_id, status, starts_at)` phục vụ lọc và sắp xếp `ORDER BY starts_at, id`.
-- `idempotency_keys`: lưu `key`, `request_hash` (SHA-256), `response_status`, `response_body`, mặc định hết hạn sau 24 giờ (`expires_at`).
+- `idempotency_keys`: lưu `key`, `request_hash` (SHA-256), `response_status`, `response_body`, mặc định hết hạn sau 24 giờ (`expires_at`). Mỗi lần tạo kèo có `Idempotency-Key` sẽ xóa các key đã hết hạn.
 
 ## Chưa làm trong Pha 1
 

@@ -4,12 +4,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.db.models import IdempotencyKeyModel
 from app.domain.errors import DomainError
-from app.domain.time_rules import to_utc
 
 
 @dataclass(frozen=True)
@@ -55,6 +54,11 @@ class SqlAlchemyIdempotencyStore:
         request_hash: str,
         now: datetime,
     ) -> StoredIdempotentResponse | None:
+        # Dọn key hết hạn của mọi người dùng để bảng không tăng mãi.
+        self._session.execute(
+            delete(IdempotencyKeyModel).where(IdempotencyKeyModel.expires_at <= now)
+        )
+
         user_filter = (
             IdempotencyKeyModel.user_id.is_(None)
             if user_id is None
@@ -69,11 +73,6 @@ class SqlAlchemyIdempotencyStore:
             )
         )
         if record is None:
-            return None
-
-        if to_utc(now) >= to_utc(record.expires_at):
-            self._session.delete(record)
-            self._session.flush()
             return None
 
         if record.request_hash != request_hash:

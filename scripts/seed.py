@@ -51,6 +51,10 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
     try:
         Base.metadata.create_all(engine)
+        # create_all bỏ qua index mới của bảng đã có, nên tạo bù cho DB cũ.
+        for table in Base.metadata.sorted_tables:
+            for index in table.indexes:
+                index.create(engine, checkfirst=True)
         session_factory = create_session_factory(engine)
         # begin() commit khi thành công, rollback khi lỗi; không cần Session lồng nhau.
         with session_factory.begin() as db:

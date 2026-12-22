@@ -1,5 +1,6 @@
 """Một chỗ tạo envelope lỗi; middleware và các feature dùng chung."""
 
+import logging
 from typing import Any
 from uuid import uuid4
 
@@ -16,6 +17,8 @@ from app.features.auth.contracts import (
 )
 from app.features.auth.rate_limit import RateLimitedError
 from app.features.sessions.session_contracts import SessionError
+
+logger = logging.getLogger(__name__)
 
 _HTTP_STATUS = {
     "UNAUTHORIZED": 401,
@@ -72,13 +75,20 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(InvalidCredentialsError)
     async def invalid_login(request: Request, exc: InvalidCredentialsError) -> JSONResponse:
-        return make_error_response(
+        response = make_error_response(
             request,
             status_code=401,
             code="INVALID_CREDENTIALS",
             message="Email hoặc mật khẩu không đúng",
             headers={"WWW-Authenticate": "Bearer"},
         )
+        # Không ghi email: người dùng có thể gõ nhầm mật khẩu vào ô email.
+        logger.warning(
+            "Đăng nhập thất bại client=%s request_id=%s",
+            request.client.host if request.client else "unknown",
+            response.headers["X-Request-ID"],
+        )
+        return response
 
     @app.exception_handler(DatabaseBusyError)
     @app.exception_handler(SQLAlchemyTimeoutError)
@@ -146,6 +156,14 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def internal_error(request: Request, exc: Exception) -> JSONResponse:
         # Lỗi kỹ thuật giữ ở server; không gửi SQL/params/exception gốc ra client.
-        return make_error_response(
+        response = make_error_response(
             request, status_code=500, code="INTERNAL_ERROR", message="Không thể xử lý yêu cầu"
         )
+        logger.error(
+            "Lỗi nội bộ %s %s error=%s request_id=%s",
+            request.method,
+            request.url.path,
+            getattr(exc, "code", type(exc).__name__),
+            response.headers["X-Request-ID"],
+        )
+        return response

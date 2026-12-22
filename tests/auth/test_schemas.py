@@ -32,6 +32,7 @@ def test_register_normalizes_email_and_name() -> None:
     [
         ("display_name", "   "),
         ("display_name", "A" * 81),
+        ("display_name", "A\x00"),
         ("password", "short"),
         ("password", "A" * 129),
         ("email", "invalid-email"),

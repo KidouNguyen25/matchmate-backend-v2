@@ -1,10 +1,13 @@
 """Các actor dùng connection riêng tới cùng SQLite file; kiểm lại invariant sau commit."""
 
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier, Event
 
+import httpx
 import pytest
+from anyio.to_thread import current_default_thread_limiter
 from sqlalchemy import event, func, select
 
 from app.db.models import ParticipationModel, SessionModel
@@ -12,8 +15,10 @@ from app.db.session import create_db_engine, create_session_factory
 from app.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.domain.errors import DatabaseBusyError, DomainError
 from app.features.auth.repository import SqlAlchemyUserRepository
+from app.features.sessions import session_router
 from app.features.sessions.session_repository import SqlAlchemySessionRepository
 from app.features.sessions.session_service import SessionService
+from app.main import app
 
 
 def outcome(operation):
@@ -234,3 +239,52 @@ def test_lock_timeout_never_enters_business_operation(
             )
     finally:
         contender.dispose()
+
+
+@pytest.mark.parametrize("method", ["POST", "GET", "DELETE"])
+def test_session_requests_finish_when_thread_pool_is_full(
+    method, client, auth_headers, game_data, db_engine, monkeypatch
+):
+    # Pool chỉ có một kết nối và hai thread: request giữ kết nối không được chờ thêm thread.
+    engine = create_db_engine(str(db_engine.url), pool_size=1, max_overflow=0, pool_timeout=1)
+    monkeypatch.setattr(session_router, "_session_factory", create_session_factory(engine))
+    path = "/sessions" if method == "POST" else f"/sessions/{game_data['first']}"
+    body = None
+    if method == "POST":
+        body = {
+            "venue_id": game_data["venue"],
+            "title": "Kèo đồng thời",
+            "starts_at": "2031-01-01T10:00:00Z",
+            "ends_at": "2031-01-01T12:00:00Z",
+            "play_type": "DOUBLES",
+            "fee_male_vnd": 0,
+            "fee_female_vnd": 0,
+            "min_level": "NEWBIE",
+            "max_level": "T_PLUS",
+        }
+
+    async def burst():
+        current_default_thread_limiter().total_tokens = 2
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+            headers = auth_headers(game_data["host"])
+            requests = (http.request(method, path, json=body, headers=headers) for _ in range(8))
+            return [response.status_code for response in await asyncio.gather(*requests)]
+
+    try:
+        statuses = asyncio.run(burst())
+    finally:
+        engine.dispose()
+
+    expected = {"POST": [201] + [409] * 7, "GET": [200] * 8, "DELETE": [200] * 8}
+    assert sorted(statuses) == expected[method]
+
+
+def test_invalid_session_body_is_rejected_while_database_is_locked(
+    client, auth_headers, game_data, db_engine
+):
+    with db_engine.connect() as blocker:
+        blocker.exec_driver_sql("BEGIN IMMEDIATE")
+        response = client.post("/sessions", json={}, headers=auth_headers(game_data["host"]))
+        blocker.rollback()
+    assert response.status_code == 422
