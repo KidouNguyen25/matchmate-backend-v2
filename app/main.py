@@ -5,11 +5,12 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request
-from sqlalchemy import text
+from sqlalchemy import select
 
 from app.api.body_limit import BodyLimitMiddleware
 from app.api.cors import configure_cors
 from app.api.error_handlers import make_error_response, register_error_handlers
+from app.db.base import Base
 from app.db.session import create_session_factory, engine
 from app.features.auth.admission import create_auth_admission
 from app.features.auth.dependencies import (
@@ -62,12 +63,13 @@ def create_app() -> FastAPI:
     app.include_router(session_router)
     app.include_router(participation_router)
 
+    # Hai endpoint này là async để không phải chờ thread pool khi API đang tải cao.
     @app.get("/health", tags=["Technical"], summary="Application liveness")
-    def health() -> dict[str, str]:
+    async def health() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.get("/health/live", tags=["Technical"], summary="Application liveness probe")
-    def health_live() -> dict[str, str]:
+    async def health_live() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.get(
@@ -80,7 +82,9 @@ def create_app() -> FastAPI:
     def health_ready(request: Request) -> Any:
         try:
             with _session_factory() as session:
-                session.execute(text("SELECT 1")).scalar_one()
+                # Đọc thử từng bảng để phát hiện DB chưa seed hoặc thiếu bảng, cột.
+                for table in Base.metadata.sorted_tables:
+                    session.execute(select(table).limit(1))
         except Exception:
             return make_error_response(
                 request,

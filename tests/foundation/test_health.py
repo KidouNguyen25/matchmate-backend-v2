@@ -104,3 +104,10 @@ def test_openapi_includes_implemented_routes() -> None:
     assert "get" in schema["paths"]["/health/live"]
     assert "get" in schema["paths"]["/health/ready"]
     assert "post" in schema["paths"]["/auth/register"]
+
+
+def test_health_ready_returns_503_when_a_table_is_missing(client, db_engine) -> None:
+    with db_engine.begin() as connection:
+        connection.exec_driver_sql("DROP TABLE idempotency_keys")
+    assert client.get("/health/ready").status_code == 503
+    assert client.get("/health/live").status_code == 200
