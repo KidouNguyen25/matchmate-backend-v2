@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -148,7 +149,8 @@ def main() -> int:
     repo = Path(__file__).resolve().parent.parent
     try:
         # DB và secret riêng: không cần .env và không chạm app.db của người dùng.
-        with tempfile.TemporaryDirectory(prefix="matchmate-demo-") as directory:
+        directory = tempfile.mkdtemp(prefix="matchmate-demo-")
+        try:
             env = {
                 **os.environ,
                 "DATABASE_URL": f"sqlite:///{directory}/demo.db",
@@ -156,8 +158,9 @@ def main() -> int:
                 "JWT_ALGORITHM": "HS256",
                 "ACCESS_TOKEN_EXPIRE_MINUTES": "60",
                 "PYTHONPATH": str(repo),
+                "PYTHONUTF8": "1",
             }
-            with (Path(directory) / "server.log").open("w+") as log:
+            with (Path(directory) / "server.log").open("w+", encoding="utf-8") as log:
                 subprocess.run(
                     [sys.executable, "-m", "scripts.seed"],
                     cwd=repo,
@@ -214,6 +217,16 @@ def main() -> int:
                     except subprocess.TimeoutExpired:
                         server.kill()
                         server.wait()
+        finally:
+            for attempt in range(10):
+                try:
+                    shutil.rmtree(directory)
+                    break
+                except PermissionError:
+                    if attempt == 9:
+                        shutil.rmtree(directory, ignore_errors=True)
+                    else:
+                        time.sleep(0.1)
     except (DemoError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(
             f"\nDEMO DỪNG: {error}\nCài dependency: python -m pip install -r requirements-dev.txt"
