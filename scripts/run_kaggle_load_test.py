@@ -16,8 +16,8 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 REQUIRED_ROUTES = {
     ("post", "/auth/register"),
@@ -126,9 +126,36 @@ def check_invariants(engine):
         }
 
 
+def prelogin_pairs(base_url, pairs):
+    """Pha 1: đăng nhập sẵn tất cả cặp host/player trước khi đo pha ghi."""
+    started = time.monotonic()
+    errors = {}
+    for pair in pairs:
+        for role in ("host", "player"):
+            request = Request(
+                base_url + "/auth/login",
+                data=json.dumps(pair[role]).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urlopen(request, timeout=20) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                    pair[f"{role}_token"] = payload["access_token"]
+            except HTTPError as error:
+                key = str(error.code)
+                errors[key] = errors.get(key, 0) + 1
+            except (URLError, TimeoutError, ValueError, KeyError) as error:
+                key = type(error).__name__
+                errors[key] = errors.get(key, 0) + 1
+    return round(time.monotonic() - started, 3), errors
+
+
 def run_case(profile, users, output, seed):
     from app.db.session import create_db_engine
 
+    prelogin = profile == "lifecycle-prelogin"
+    workload_profile = "lifecycle" if prelogin else profile
     prefix = output / f"locust-{profile}-{users}u"
     now = datetime.now(timezone.utc)
     with tempfile.TemporaryDirectory(prefix="matchmate-load-") as temporary:
@@ -138,7 +165,7 @@ def run_case(profile, users, output, seed):
         manifest = prepare_dataset(engine, users, now)
         encoded = json.dumps(manifest, sort_keys=True)
         manifest_path = temporary / "actors.json"
-        manifest_path.write_text(encoded)
+        manifest_path.write_text(encoded, encoding="utf-8")
         manifest_path.chmod(0o600)
         timing_path = temporary / "timing.json"
         with socket.socket() as listener:
@@ -152,8 +179,11 @@ def run_case(profile, users, output, seed):
             "MM_LOAD_TIMING": str(timing_path),
             "MM_LOAD_USERS": str(users),
             "MM_LOAD_SEED": str(seed),
+            "MM_LOAD_PRELOGIN": "1" if prelogin else "0",
         }
-        with prefix.with_suffix(".log").open("w") as log:
+        login_phase_seconds = 0.0
+        login_errors = {}
+        with prefix.with_suffix(".log").open("w", encoding="utf-8") as log:
             server = subprocess.Popen(
                 [
                     sys.executable,
@@ -186,7 +216,13 @@ def run_case(profile, users, output, seed):
                                 f"Server không khởi động; xem {prefix}.log"
                             ) from None
                         time.sleep(0.1)
-                workload = f"tests/load/locust_{profile}.py"
+                if prelogin:
+                    login_phase_seconds, login_errors = prelogin_pairs(base_url, manifest["pairs"])
+                    if login_errors:
+                        exit_code = 1
+                        raise RuntimeError(f"Pha đăng nhập thất bại: {login_errors}")
+                    manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+                workload = f"tests/load/locust_{workload_profile}.py"
                 result = subprocess.run(
                     [
                         sys.executable,
@@ -205,7 +241,7 @@ def run_case(profile, users, output, seed):
                         f"{prefix}-report.html",
                         "--csv",
                         str(prefix),
-                        "ReadUser" if profile == "read" else "LifecycleUser",
+                        "ReadUser" if workload_profile == "read" else "LifecycleUser",
                     ],
                     env=env,
                     stdout=log,
@@ -224,17 +260,21 @@ def run_case(profile, users, output, seed):
                     server.wait()
                 engine.dispose()
         metadata = (
-            json.loads(timing_path.read_text())
+            json.loads(timing_path.read_text(encoding="utf-8"))
             if timing_path.exists()
             else {
                 "measurement_complete": False,
                 "errors": {},
             }
         )
+        if prelogin:
+            metadata["prelogin"] = True
+            metadata["login_phase_seconds"] = login_phase_seconds
+            metadata["login_errors"] = login_errors
         metadata.update(
             profile=profile,
             virtual_users=users,
-            actor_accounts=users * (2 if profile == "lifecycle" else 1),
+            actor_accounts=users * (2 if workload_profile == "lifecycle" else 1),
             spawn_rate=SPAWN_RATES[users],
             workers=1,
             exit_code=exit_code,
@@ -245,7 +285,9 @@ def run_case(profile, users, output, seed):
             cpu_count=os.cpu_count(),
             environment="kaggle" if Path("/kaggle/working").exists() else "local",
             resource_limits={
-                name: Path(path).read_text().strip() if Path(path).exists() else None
+                name: Path(path).read_text(encoding="utf-8").strip()
+                if Path(path).exists()
+                else None
                 for name, path in {
                     "cpu_max": "/sys/fs/cgroup/cpu.max",
                     "memory_max": "/sys/fs/cgroup/memory.max",
@@ -264,17 +306,21 @@ def run_case(profile, users, output, seed):
         stats = Path(f"{prefix}_stats.csv")
         metadata["aggregate"] = {}
         if stats.exists() and metadata["measurement_complete"]:
-            with stats.open() as stream:
+            with stats.open(encoding="utf-8") as stream:
                 metadata["aggregate"] = next(
                     (row for row in csv.DictReader(stream) if row["Name"] == "Aggregated"), {}
                 )
-        Path(f"{prefix}-metadata.json").write_text(json.dumps(metadata, indent=2))
+        Path(f"{prefix}-metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
         return metadata
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=("full", "read", "lifecycle"), default="full")
+    parser.add_argument(
+        "--profile",
+        choices=("full", "read", "lifecycle", "lifecycle-prelogin"),
+        default="full",
+    )
     parser.add_argument(
         "--users", type=int, nargs="+", choices=(10, 50, 100), default=[10, 50, 100]
     )
@@ -323,7 +369,7 @@ def main():
             f"{stats.get('95%', 'n/a')} | {stats.get('99%', 'n/a')} | "
             f"{' | '.join(map(str, error_counts))} | {item['invariants']} |"
         )
-    (output / "summary.md").write_text("\n".join(rows) + "\n")
+    (output / "summary.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
     return int(
         any(
             not item["measurement_complete"]
