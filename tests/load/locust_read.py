@@ -3,6 +3,7 @@
 import json
 import os
 import random
+import time
 from collections import Counter
 from itertools import count
 from pathlib import Path
@@ -16,7 +17,7 @@ from locust.exception import StopUser
 @events.test_start.add_listener
 def start_measurement(environment, **_kwargs):
     random.seed(int(os.environ["MM_LOAD_SEED"]))
-    manifest = json.loads(Path(os.environ["MM_LOAD_MANIFEST"]).read_text())
+    manifest = json.loads(Path(os.environ["MM_LOAD_MANIFEST"]).read_text(encoding="utf-8"))
     state = dict(
         manifest=manifest,
         index=count(),
@@ -24,17 +25,23 @@ def start_measurement(environment, **_kwargs):
         all_ready=Event(),
         release=Event(),
         errors=Counter(),
+        login_errors=Counter(),
+        login_started_at=time.monotonic(),
+        login_phase_seconds=0.0,
         measuring=False,
         measurement_complete=False,
+        prelogin=os.environ.get("MM_LOAD_PRELOGIN") == "1",
     )
     environment.matchmate = state
 
     def measure():
         # Không tính login hoặc warm-up vào cửa sổ đo.
         if not state["all_ready"].wait(timeout=120):
+            state["login_phase_seconds"] = round(time.monotonic() - state["login_started_at"], 3)
             environment.process_exit_code = 1
             environment.runner.quit()
             return
+        state["login_phase_seconds"] = round(time.monotonic() - state["login_started_at"], 3)
         state["release"].set()
         gevent.sleep(15)
         if environment.stats.total.num_failures:
@@ -56,7 +63,14 @@ def start_measurement(environment, **_kwargs):
 def count_errors(response=None, exception=None, **_kwargs):
     # Chỉ đếm lỗi trong cửa sổ đo; không ghi body hoặc token vào artifacts.
     state = _kwargs.get("context", {}).get("load_state")
-    if state is None or not state["measuring"]:
+    if state is None:
+        return
+    if not state["measuring"]:
+        if not state["release"].is_set() and (
+            (response is not None and response.status_code >= 400) or exception is not None
+        ):
+            status = response.status_code if response is not None else "exception"
+            state["login_errors"][str(status)] += 1
         return
     if response is not None and response.status_code >= 400:
         status = response.status_code
@@ -82,11 +96,16 @@ def save_measurement(environment, **_kwargs):
             {
                 "measurement_complete": state["measurement_complete"],
                 "logged_in_users": state["ready"],
+                "prelogin": state["prelogin"],
+                "login_phase_seconds": state["login_phase_seconds"],
+                "login_errors": dict(state["login_errors"]),
                 "warmup_seconds": 15,
                 "measurement_seconds": 60 if state["measurement_complete"] else 0,
+                "write_phase_seconds": 60 if state["measurement_complete"] else 0,
                 "errors": dict(state["errors"]),
             }
-        )
+        ),
+        encoding="utf-8",
     )
 
 
@@ -106,8 +125,12 @@ class AuthenticatedUser(HttpUser):
         self.round = 0
         if self.lifecycle:
             pair = self.manifest["pairs"][index]
-            self.headers = self.login(pair["host"])
-            self.player_headers = self.login(pair["player"])
+            if state["prelogin"]:
+                self.headers = {"Authorization": f"Bearer {pair['host_token']}"}
+                self.player_headers = {"Authorization": f"Bearer {pair['player_token']}"}
+            else:
+                self.headers = self.login(pair["host"])
+                self.player_headers = self.login(pair["player"])
         else:
             self.headers = self.login(self.manifest["read"][index])
         state["ready"] += 1
