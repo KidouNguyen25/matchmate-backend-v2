@@ -14,7 +14,7 @@ class Settings:
 _dotenv_loaded = False
 
 
-def load_settings() -> Settings:
+def load_environment() -> None:
     global _dotenv_loaded
     if not _dotenv_loaded:
         # Chỉ đọc .env một lần; các lần sau chỉ đọc biến môi trường trong bộ nhớ.
@@ -22,6 +22,9 @@ def load_settings() -> Settings:
         load_dotenv(env_path, override=False)
         _dotenv_loaded = True
 
+
+def load_settings() -> Settings:
+    load_environment()
     secret = os.environ.get("JWT_SECRET_KEY", "")
     algorithm = os.environ.get("JWT_ALGORITHM", "HS256")
     minutes = int(os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
