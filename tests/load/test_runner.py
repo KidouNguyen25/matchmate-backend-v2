@@ -117,6 +117,6 @@ def test_runner_writes_summary_to_artifacts_not_docs(monkeypatch, tmp_path):
 
     assert runner.main() == 0
 
-    summary = (tmp_path / "artifacts" / "summary.md").read_text()
+    summary = (tmp_path / "artifacts" / "summary.md").read_text(encoding="utf-8")
     assert "| read | test | 10 | True | 6.5 | 11 | 14 | 34 |" in summary
     assert not (tmp_path / "docs").exists()
