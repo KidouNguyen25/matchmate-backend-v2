@@ -53,11 +53,11 @@ def auth_headers():
 
 @pytest.fixture
 def db_engine(tmp_path: Path) -> Iterator[Engine]:
-    """Mỗi test dùng một SQLite file riêng, có đủ năm bảng."""
+    """Mỗi test dùng một SQLite file riêng, có đủ sáu bảng."""
     engine = create_db_engine(f"sqlite:///{tmp_path / 'test.db'}")
 
     try:
-        # Import models đã đăng ký đủ năm bảng vào cùng metadata.
+        # Import models đã đăng ký đủ sáu bảng vào cùng metadata.
         VenueModel.metadata.create_all(engine)
         yield engine
     finally:
