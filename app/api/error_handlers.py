@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
+from starlette.exceptions import HTTPException
 
 from app.domain.errors import DatabaseBusyError, DomainError
 from app.features.auth.admission import AuthOverloadedError
@@ -136,6 +137,22 @@ def register_error_handlers(app: FastAPI) -> None:
             code="VALIDATION_ERROR",
             message="Dữ liệu đầu vào không hợp lệ",
             details={"errors": errors},
+        )
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
+        # Lỗi do framework tự trả: sai đường dẫn, sai method, body không đọc được.
+        code, message = {
+            400: ("BAD_REQUEST", "Không đọc được nội dung yêu cầu"),
+            404: ("NOT_FOUND", "Không tìm thấy đường dẫn"),
+            405: ("METHOD_NOT_ALLOWED", "Đường dẫn không hỗ trợ phương thức này"),
+        }.get(exc.status_code, (f"HTTP_{exc.status_code}", "Không thể xử lý yêu cầu"))
+        return make_error_response(
+            request,
+            status_code=exc.status_code,
+            code=code,
+            message=message,
+            headers=dict(exc.headers or {}),
         )
 
     @app.exception_handler(SessionError)

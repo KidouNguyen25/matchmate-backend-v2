@@ -351,3 +351,22 @@ def test_pool_exhaustion_returns_503_database_busy_instead_of_500(
             assert auth_response.json()["error"]["code"] == "DATABASE_BUSY"
     finally:
         tight_engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "method,path,content,status,code",
+    [
+        ("GET", "/khong-co", None, 404, "NOT_FOUND"),
+        ("PUT", "/venues", None, 405, "METHOD_NOT_ALLOWED"),
+        ("POST", "/auth/login", b"\xff\xfe{", 400, "BAD_REQUEST"),
+    ],
+)
+def test_framework_errors_use_the_shared_envelope(client, method, path, content, status, code):
+    headers = {"Content-Type": "application/json"}
+    response = client.request(method, path, content=content, headers=headers)
+    assert response.status_code == status
+    error = response.json()["error"]
+    assert error["code"] == code and error["details"] == {}
+    assert error["request_id"] == response.headers["X-Request-ID"]
+    if status == 405:
+        assert response.headers["Allow"] == "GET"

@@ -5,7 +5,7 @@
 ## Quy tắc chung
 
 - API cần đăng nhập nhận `Authorization: Bearer <token>`. Token thiếu, sai hoặc hết hạn trả `401 UNAUTHORIZED`. Middleware kiểm JWT trước khi request vào router, nên 401 đến trước 422.
-- Lỗi luôn có dạng `{"error": {"code", "message", "details", "request_id"}}`. Lỗi không chứa mật khẩu, token hay câu SQL.
+- Lỗi luôn có dạng `{"error": {"code", "message", "details", "request_id"}}`. Lỗi do Nginx trả (`413`, `429`, `503`) có `request_id` là `null`. Lỗi không chứa mật khẩu, token hay câu SQL.
 - Thời gian gửi lên phải có múi giờ (ISO 8601) và được lưu theo UTC. API trả thời gian có hậu tố `Z`.
 - Kèo đơn (`SINGLES`) có 2 người, kèo đôi (`DOUBLES`) có 4 người, tính cả host. Lịch ở tương lai, dài 60-240 phút.
 - Tạo kèo ghi luôn lượt của host với trạng thái `ACCEPTED`. Số chỗ đếm từ các lượt `ACCEPTED`.
