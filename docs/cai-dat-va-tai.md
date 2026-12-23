@@ -76,13 +76,16 @@ CI chạy ba lệnh này trên Python 3.11, đã cài cả `requirements-load.tx
 
 ## Kiểm thử tải trên Kaggle CPU
 
-Kết quả đo (Locust, 10/50/100 người, notebook đã chạy và dữ liệu thô) nằm ở [commit `5b9be9f`](https://github.com/datdooo/matchmate-backend/tree/5b9be9fb939de41965eb1f6b290be2b60ea4d28c/docs/load/kaggle-2026-10-29). Tải ghi (`lifecycle`) với 50 và 100 người chưa đo được, lý do ghi trong báo cáo ở commit đó.
+Kết quả so sánh Pha 1 và Pha 2 nằm ở [báo cáo Pha 2](bao-cao-pha-2.md). Dữ liệu thô của lần đo Pha 1 đầu tiên nằm ở [commit `5b9be9f`](https://github.com/datdooo/matchmate-backend/tree/5b9be9fb939de41965eb1f6b290be2b60ea4d28c/docs/load/kaggle-2026-10-29).
 
 Chạy lại (cần Internet):
 
 ```bash
 python -m pip install -r requirements-load.txt
-bash scripts/run_kaggle_load_test.sh --profile full
+bash scripts/run_kaggle_load_test.sh --profile read
+bash scripts/run_kaggle_load_test.sh --profile lifecycle-prelogin
 ```
 
-Kết quả từng lượt và `summary.md` được ghi vào `artifacts/` (Git bỏ qua).
+`lifecycle-prelogin` đăng nhập sẵn trước khi đo tải ghi. `lifecycle` để người dùng ảo tự đăng nhập, nên ở 100 người có thể dừng vì đăng nhập quá tải. `full` chạy `read` và `lifecycle`.
+
+Kết quả từng lượt được ghi vào `artifacts/` (Git bỏ qua).
