@@ -1,12 +1,51 @@
 # MatchMate Backend
 
-Backend REST API cho người chơi cầu lông. Người chơi tìm sân và kèo theo quận, xin vào kèo và chờ host duyệt. Ai chưa chọn được kèo gửi nhu cầu để nhận gợi ý nhóm 2 hoặc 4 người.
+REST API cho ứng dụng tìm người chơi cầu lông. Người chơi tìm sân và kèo theo quận, xin vào kèo rồi chờ host duyệt. Ai chưa chọn được kèo thì gửi nhu cầu để nhận gợi ý nhóm 2 hoặc 4 người.
 
-Backend MatchMate cho Pha 2 của bài tập lớn INT3105 — Kiến trúc phần mềm (UET). Repository này cung cấp backend REST API; frontend được phát triển riêng. Python 3.11+, FastAPI, Pydantic, SQLAlchemy 2, SQLite, Docker.
+Đây là backend Pha 2 của bài tập lớn INT3105 — Kiến trúc phần mềm (UET). Frontend được phát triển ở repository riêng.
+
+## Mục lục
+
+- [Tính năng](#tính-năng)
+- [Công nghệ](#công-nghệ)
+- [Chạy nhanh](#chạy-nhanh)
+- [API](#api)
+- [Kiến trúc](#kiến-trúc)
+- [Cấu hình](#cấu-hình)
+- [Kiểm thử](#kiểm-thử)
+- [Hiệu năng](#hiệu-năng)
+- [CI/CD](#cicd)
+- [Tài liệu](#tài-liệu)
+
+## Tính năng
+
+- Đăng ký, đăng nhập bằng JWT. Mật khẩu băm Argon2.
+- Tìm sân và tìm kèo theo quận, sân, thời gian, trình độ, giới tính và mức phí.
+- Tạo kèo, hủy kèo, xin tham gia, duyệt hoặc từ chối, rút lượt. Hệ thống chặn vượt sức chứa và chặn trùng lịch.
+- Gợi ý ghép nhóm cho người chưa chọn được kèo.
+- Gửi lại `POST /sessions` với cùng `Idempotency-Key` không tạo kèo trùng.
+- Giới hạn tần suất theo IP, giới hạn kích thước body, và mọi lỗi trả về cùng một cấu trúc JSON.
+
+## Công nghệ
+
+Python 3.11+, FastAPI, Pydantic, SQLAlchemy 2, SQLite (WAL), Nginx, Docker Compose, GitHub Actions.
+
+## Chạy nhanh
+
+Cần Docker, Docker Compose và Python 3 (chỉ để tạo file cấu hình):
+
+```bash
+python3 -m scripts.init_env                          # tạo .env với JWT secret ngẫu nhiên
+docker compose build
+docker compose run --rm api python -m scripts.seed   # tạo bảng và 10 sân mẫu
+docker compose up -d
+```
+
+Mở http://localhost:8000/docs để thử API bằng Swagger. Dừng bằng `docker compose down`, dữ liệu vẫn được giữ.
+
+Cách chạy không dùng Docker nằm ở [docs/cai-dat-va-tai.md](docs/cai-dat-va-tai.md#python).
 
 ## API
-
-Đặc tả đầy đủ ở [docs/openapi.json](docs/openapi.json), hoặc `/docs` (Swagger) khi chạy ứng dụng. Quy tắc nghiệp vụ và lỗi từng endpoint ở [docs/dac-ta.md](docs/dac-ta.md).
 
 | Endpoint | Chức năng | Quyền |
 |---|---|---|
@@ -21,36 +60,76 @@ Backend MatchMate cho Pha 2 của bài tập lớn INT3105 — Kiến trúc ph�
 | `POST /participations/{participation_id}/decision` | Duyệt hoặc từ chối | Host |
 | `DELETE /participations/{participation_id}` | Rút lượt của mình | Chủ lượt |
 | `POST /matching/requests` | Gợi ý ghép nhóm | JWT |
-| `GET /health` | Kiểm tra tiến trình | Công khai |
+| `GET /health`, `GET /health/live` | Kiểm tra tiến trình còn chạy | Công khai |
+| `GET /health/ready` | Kiểm tra DB sẵn sàng | Công khai |
+
+Quy tắc nghiệp vụ và mã lỗi của từng endpoint nằm ở [docs/dac-ta.md](docs/dac-ta.md). Đặc tả OpenAPI nằm ở [docs/openapi.json](docs/openapi.json).
 
 ## Kiến trúc
 
-Ba tầng: router (API), service (nghiệp vụ), repository (truy cập dữ liệu), chia thành ba module `auth`, `discovery`, `sessions` trong `app/features/`.
-
-- Service, domain và contracts không import FastAPI, Pydantic hay SQLAlchemy (`tests/test_architecture.py` kiểm).
-- Repository dùng SQLAlchemy ORM. JWT được kiểm một lần ở middleware.
-- Thao tác ghi dùng `BEGIN IMMEDIATE` và commit một lần. Chờ khóa quá 5 giây thì trả `503 DATABASE_BUSY`.
-
-Chi tiết ở [docs/kien-truc.md](docs/kien-truc.md).
-
-## Chạy
-
-Cần Docker, Docker Compose và Python 3 (để tạo file cấu hình):
-
-```bash
-python3 -m scripts.init_env
-docker compose build
-docker compose run --rm api python -m scripts.seed
-docker compose up -d
+```mermaid
+flowchart LR
+    Client --> Nginx["Nginx<br/>giới hạn tần suất và body"]
+    Nginx --> Router["Router<br/>FastAPI, JWT middleware"]
+    Router --> Service["Service<br/>nghiệp vụ"]
+    Service --> Repository["Repository<br/>SQLAlchemy"]
+    Repository --> DB[("SQLite WAL")]
 ```
 
-Swagger ở http://localhost:8000/docs. Chạy không dùng Docker, demo và kiểm thử tải ở [docs/cai-dat-va-tai.md](docs/cai-dat-va-tai.md).
+```text
+app/
+├── api/        xử lý lỗi, CORS, giới hạn body
+├── db/         model, session, UnitOfWork, idempotency
+├── domain/     enum, entity, luật thời gian (Python thuần)
+└── features/   auth, discovery (tìm kiếm, ghép nhóm), sessions (kèo, lượt tham gia)
+docs/           tài liệu
+nginx/          cấu hình reverse proxy
+scripts/        seed, demo, benchmark, đo tải
+tests/          test theo module, tích hợp, tải
+```
+
+Service, domain và contracts không import FastAPI, Pydantic hay SQLAlchemy. `tests/test_architecture.py` kiểm luật này. Chi tiết về transaction, dữ liệu và luật phụ thuộc nằm ở [docs/kien-truc.md](docs/kien-truc.md).
+
+## Cấu hình
+
+`scripts.init_env` tạo sẵn `.env` đủ để chạy. Biến bắt buộc duy nhất là `JWT_SECRET_KEY` (ít nhất 32 byte). Frontend chạy ở origin khác thì cần đặt thêm `CORS_ALLOWED_ORIGINS`. Danh sách đầy đủ nằm ở [docs/cai-dat-va-tai.md](docs/cai-dat-va-tai.md#python).
+
+## Kiểm thử
+
+Cài môi trường Python theo [hướng dẫn](docs/cai-dat-va-tai.md#python), sau đó:
 
 ```bash
-python -m scripts.demo --step   # demo toàn luồng bằng HTTP thật
+python -m ruff check .
+python -m ruff format --check .
 python -m pytest -q --cov=app   # kiểm thử kèm báo cáo độ phủ
+python -m scripts.demo --step   # demo toàn luồng bằng HTTP thật
 ```
+
+## Hiệu năng
+
+So sánh bản Pha 1 với bản hiện tại trên Kaggle CPU (4 vCPU, một worker), trung vị của ba lần đo:
+
+| Phép đo | Pha 1 | Pha 2 |
+|---|---:|---:|
+| Tải ghi 10 người, p95 | 270 ms | 58 ms |
+| Tải ghi 50 người | Không hoàn tất (`503`) | 69,6 request/giây, 0 lỗi |
+| Tải ghi 100 người | Không hoàn tất (`503`) | 68,5 request/giây, 0 lỗi |
+| `GET /sessions` với 10.000 kèo, p50 | 25,8 ms | 20,2 ms |
+| Ghép nhóm với 200 ứng viên, ca xấu | 4,2 giây | 0,17 ms |
+
+Tải ghi bão hòa ở khoảng 70 request/giây. Cách đo, số liệu từng lượt và hướng tối ưu tiếp nằm ở [báo cáo Pha 2](docs/bao-cao-pha-2.md).
 
 ## CI/CD
 
-Repository sử dụng GitHub Actions cho kiểm thử tự động (`ruff`, `pytest-cov`, `pip-audit`, Trivy, Docker Compose smoke test) và phát hành Docker image lên GHCR kèm GitHub Release/Deploy tùy chọn. Chi tiết ở [docs/ci-cd.md](docs/ci-cd.md).
+Mỗi lần push hoặc mở pull request, GitHub Actions chạy Ruff, pytest, `pip-audit`, Trivy và smoke test bằng Docker Compose. Push lên `main` phát hành image lên GHCR. Deploy là bước tùy chọn, chỉ chạy khi repository đã khai báo secret. Chi tiết nằm ở [docs/ci-cd.md](docs/ci-cd.md).
+
+## Tài liệu
+
+| Tài liệu | Nội dung |
+|---|---|
+| [docs/cai-dat-va-tai.md](docs/cai-dat-va-tai.md) | Cài đặt, biến môi trường, demo, kiểm thử và đo tải |
+| [docs/dac-ta.md](docs/dac-ta.md) | Quy tắc nghiệp vụ và lỗi từng endpoint |
+| [docs/kien-truc.md](docs/kien-truc.md) | Cấu trúc code, transaction, dữ liệu |
+| [docs/ci-cd.md](docs/ci-cd.md) | CI, phát hành image và deploy |
+| [docs/bao-cao-pha-2.md](docs/bao-cao-pha-2.md) | Báo cáo Pha 2: việc đã làm, số đo trước và sau |
+| [docs/openapi.json](docs/openapi.json) | Đặc tả OpenAPI |
