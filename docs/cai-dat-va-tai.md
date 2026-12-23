@@ -48,6 +48,13 @@ python -m uvicorn app.main:app --reload --no-access-log
 | `AUTH_MAX_CONCURRENT` | 4 | Số lượt đăng nhập, đăng ký xử lý cùng lúc |
 | `AUTH_MAX_WAITING` | 32 | Số lượt được xếp hàng; vượt quá trả `503 AUTH_OVERLOADED` |
 | `AUTH_QUEUE_TIMEOUT_SECONDS` | 2 | Thời gian xếp hàng tối đa (giây) |
+| `CORS_ALLOWED_ORIGINS` | Rỗng (tắt CORS) | Danh sách origin HTTP(S) chính xác, phân cách bằng dấu phẩy |
+
+### Kết nối frontend qua trình duyệt
+
+Đặt `CORS_ALLOWED_ORIGINS` trong `.env` hoặc biến môi trường của tiến trình, ví dụ `http://localhost:5173` cho frontend local; chỉ dùng ví dụ này nếu frontend thực sự chạy ở origin đó. Docker Compose chuyển biến này vào container. Khi triển khai, thay bằng origin HTTPS chính thức do nhóm frontend xác nhận. Không dùng `*`, URL có path/query/fragment hoặc dấu `/` cuối. Khởi động lại API sau khi đổi cấu hình.
+
+Frontend gửi `Authorization: Bearer <token>`, `Content-Type: application/json` và có thể gửi `Idempotency-Key`; CORS cho phép GET/POST/DELETE và các header trên, không bật cookie credentials. Các header `X-Request-ID`, `Retry-After`, `WWW-Authenticate` được expose cho browser. CORS không thay thế kiểm tra JWT/ownership. Không cấu hình origin đồng nghĩa không cấp quyền đọc API từ trình duyệt cross-origin.
 
 ## Demo
 

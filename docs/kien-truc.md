@@ -62,6 +62,6 @@ Ràng buộc do DB giữ:
 - `sessions`: đánh index `(status, starts_at)`, `(host_user_id, starts_at)` và `(venue_id, status, starts_at)` phục vụ lọc và sắp xếp `ORDER BY starts_at, id`.
 - `idempotency_keys`: lưu `key`, `request_hash` (SHA-256), `response_status`, `response_body`, mặc định hết hạn sau 24 giờ (`expires_at`). Mỗi lần tạo kèo có `Idempotency-Key` sẽ xóa các key đã hết hạn.
 
-## Chưa làm trong Pha 1
+## Ngoài phạm vi backend Pha 2
 
 Frontend hoàn chỉnh, chat và thông báo, đặt sân thật, thanh toán, xác minh trình độ, tìm theo GPS. Tra cứu theo quận (`district_code`).
