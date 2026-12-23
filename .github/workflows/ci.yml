@@ -313,6 +313,12 @@ jobs:
           test "${got_429}" = "1"
           python3 -c 'import json; assert json.load(open("/tmp/resp429.json"))["error"]["code"] == "RATE_LIMITED"'
 
+          # Client khác đi qua proxy phía trước phải có hạn mức riêng
+          other=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${api}/auth/login" \
+            -H 'X-Forwarded-For: 203.0.113.7' -H 'Content-Type: application/json' \
+            -d '{"email":"nobody@example.com","password":"wrong"}')
+          test "${other}" = "401"
+
       - name: Append Docker & Trivy summary
         if: always()
         run: |

@@ -84,6 +84,7 @@ Nếu chưa khai báo secret triển khai, job `deploy` sẽ ghi nhận hoàn t�
    - Secret `DEPLOY_SSH_PORT` (tùy chọn, mặc định `22`)
    - Secret `DEPLOY_SSH_KNOWN_HOSTS` (khuyến nghị cho production)
    - Variable `DEPLOY_APP_DIR` (tùy chọn, mặc định `~/matchmate-backend`)
+   - Nếu đặt thêm proxy HTTPS (ví dụ Caddy) trên cùng máy: giữ `API_BIND_HOST=127.0.0.1` và để proxy gửi `X-Forwarded-For`, `X-Forwarded-Proto`. Nginx tin hai header này từ mạng Docker `172.16.0.0/12` để giới hạn tần suất theo đúng IP client
 3. **Kiểm tra sau deploy (tùy chọn)**:
    - Variable `DEPLOY_HEALTHCHECK_URL`: ví dụ `https://api.example.com/health`
 
