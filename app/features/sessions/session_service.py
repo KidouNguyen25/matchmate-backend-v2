@@ -77,6 +77,9 @@ class SessionService:
         if snapshot is None:
             raise SessionError("SESSION_NOT_FOUND", "Không tìm thấy kèo")
 
+        return self._render_detail(snapshot, viewer_id)
+
+    def _render_detail(self, snapshot: dict[str, Any], viewer_id: int) -> dict[str, Any]:
         data = snapshot["session"]
         records = snapshot["participations"]
         is_host = snapshot["host_user_id"] == viewer_id
@@ -123,7 +126,7 @@ class SessionService:
             raise SessionError("FORBIDDEN", "Chỉ host được hủy kèo")
 
         if snapshot["session"]["status"] == "CANCELLED":
-            return self.get_detail(session_id, actor_id)
+            return self._render_detail(snapshot, actor_id)
 
         now = self.clock.now()
         if now >= snapshot["session"]["starts_at"]:
