@@ -1,4 +1,5 @@
 import os
+import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -230,6 +231,8 @@ def print_summary(db) -> None:
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     check_target_db()
 
     session_factory = create_session_factory(engine)
