@@ -1,8 +1,13 @@
 # MatchMate Backend
 
-REST API cho ứng dụng tìm người chơi cầu lông. Người chơi tìm sân và kèo theo quận, xin vào kèo rồi chờ host duyệt. Ai chưa chọn được kèo thì gửi nhu cầu để nhận gợi ý nhóm 2 hoặc 4 người.
+Muốn chơi cầu lông phải có sân, hợp giờ và đủ người hợp trình độ. MatchMate là REST API giúp người chơi giải bài toán đó:
 
-Đây là backend Pha 2 của bài tập lớn INT3105 — Kiến trúc phần mềm (UET). Frontend được phát triển ở repository riêng.
+- **Đã có kèo phù hợp:** tìm kèo theo quận, giờ, trình độ và mức phí, xin tham gia rồi chờ host duyệt.
+- **Chưa có kèo phù hợp:** tự tạo kèo, hoặc gửi nhu cầu để nhận gợi ý nhóm 2 hoặc 4 người.
+
+Phần khó là khi nhiều người thao tác cùng lúc: kèo không được nhận quá số chỗ, và một người không được giữ hai lịch trùng giờ. Hệ thống kiểm tra và ghi trong cùng một transaction để giữ đúng hai điều này.
+
+Đây là Pha 2 của bài tập lớn INT3105 — Kiến trúc phần mềm (UET).
 
 ## Mục lục
 
@@ -19,12 +24,11 @@ REST API cho ứng dụng tìm người chơi cầu lông. Người chơi tìm s
 
 ## Tính năng
 
-- Đăng ký, đăng nhập bằng JWT. Mật khẩu băm Argon2.
-- Tìm sân và tìm kèo theo quận, sân, thời gian, trình độ, giới tính và mức phí.
-- Tạo kèo, hủy kèo, xin tham gia, duyệt hoặc từ chối, rút lượt. Hệ thống chặn vượt sức chứa và chặn trùng lịch.
-- Gợi ý ghép nhóm cho người chưa chọn được kèo.
-- Gửi lại `POST /sessions` với cùng `Idempotency-Key` không tạo kèo trùng.
-- Giới hạn tần suất theo IP, giới hạn kích thước body, và mọi lỗi trả về cùng một cấu trúc JSON.
+- **Tìm sân, tìm kèo** theo quận, sân, thời gian, trình độ, giới tính và mức phí.
+- **Quản lý kèo:** tạo, hủy, xin tham gia, duyệt hoặc từ chối, rút lượt. Chặn vượt sức chứa và trùng lịch.
+- **Gợi ý ghép nhóm** cho người chưa chọn được kèo. Chỉ gợi ý, không tự tạo kèo hay giữ chỗ.
+- **Tài khoản:** đăng ký, đăng nhập bằng JWT, mật khẩu băm Argon2.
+- **Chống lỗi và quá tải:** gửi lại `POST /sessions` với cùng `Idempotency-Key` không tạo kèo trùng, giới hạn tần suất theo IP và kích thước body, mọi lỗi trả về cùng một cấu trúc JSON.
 
 ## Công nghệ
 
@@ -92,7 +96,7 @@ Service, domain và contracts không import FastAPI, Pydantic hay SQLAlchemy. `t
 
 ## Cấu hình
 
-`scripts.init_env` tạo sẵn `.env` đủ để chạy. Biến bắt buộc duy nhất là `JWT_SECRET_KEY` (ít nhất 32 byte). Frontend chạy ở origin khác thì cần đặt thêm `CORS_ALLOWED_ORIGINS`. Danh sách đầy đủ nằm ở [docs/cai-dat-va-tai.md](docs/cai-dat-va-tai.md#python).
+`scripts.init_env` tạo sẵn `.env` đủ để chạy. Biến bắt buộc duy nhất là `JWT_SECRET_KEY` (ít nhất 32 byte). Nếu gọi API từ trình duyệt ở origin khác, đặt thêm `CORS_ALLOWED_ORIGINS`. Danh sách đầy đủ nằm ở [docs/cai-dat-va-tai.md](docs/cai-dat-va-tai.md#python).
 
 ## Kiểm thử
 
@@ -131,5 +135,5 @@ Mỗi lần push hoặc mở pull request, GitHub Actions chạy Ruff, pytest, `
 | [docs/dac-ta.md](docs/dac-ta.md) | Quy tắc nghiệp vụ và lỗi từng endpoint |
 | [docs/kien-truc.md](docs/kien-truc.md) | Cấu trúc code, transaction, dữ liệu |
 | [docs/ci-cd.md](docs/ci-cd.md) | CI, phát hành image và deploy |
-| [docs/bao-cao-pha-2.md](docs/bao-cao-pha-2.md) | Báo cáo Pha 2: việc đã làm, số đo trước và sau |
+| [docs/bao-cao-pha-2.md](docs/bao-cao-pha-2.md) | Báo cáo Pha 2: việc đã làm, số đo và biểu đồ trước, sau |
 | [docs/openapi.json](docs/openapi.json) | Đặc tả OpenAPI |

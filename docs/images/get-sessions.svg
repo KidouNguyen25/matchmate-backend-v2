@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 385" width="760" height="385" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif">
+  <title id="t">GET /sessions với 10.000 kèo: Pha 2 nhanh hơn ở cả năm kịch bản</title>
+  <desc id="d">p50 Pha 1 và Pha 2 (ms): Mặc định (còn chỗ) 25,8 và 20,2; Cả kèo đã đầy 17,5 và 14,0; Theo sân 16,0 và 10,5; Quận, trình độ, phí, loại kèo 18,1 và 17,3; Kèo của tôi (host_me) 14,2 và 10,5.</desc>
+  <rect width="760" height="385" fill="#ffffff"/>
+  <text x="24" y="30" font-size="16" fill="#191919" text-anchor="start" font-weight="600">GET /sessions với 10.000 kèo: Pha 2 nhanh hơn ở cả năm kịch bản</text>
+  <text x="24" y="50" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Độ trễ p50 (ms), thấp hơn là tốt hơn</text>
+  <rect x="24" y="64" width="12" height="12" rx="3" fill="#f47230"/>
+  <text x="42" y="74" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">Pha 1</text>
+  <rect x="102" y="64" width="12" height="12" rx="3" fill="#257de0"/>
+  <text x="120" y="74" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">Pha 2</text>
+  <line x1="220" y1="95" x2="220" y2="345" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="220" y="363" font-size="11.5" fill="#666666" text-anchor="middle" font-weight="400">0</text>
+  <line x1="301.667" y1="95" x2="301.667" y2="345" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="301.667" y="363" font-size="11.5" fill="#666666" text-anchor="middle" font-weight="400">5</text>
+  <line x1="383.333" y1="95" x2="383.333" y2="345" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="383.333" y="363" font-size="11.5" fill="#666666" text-anchor="middle" font-weight="400">10</text>
+  <line x1="465" y1="95" x2="465" y2="345" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="465" y="363" font-size="11.5" fill="#666666" text-anchor="middle" font-weight="400">15</text>
+  <line x1="546.667" y1="95" x2="546.667" y2="345" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="546.667" y="363" font-size="11.5" fill="#666666" text-anchor="middle" font-weight="400">20</text>
+  <line x1="628.333" y1="95" x2="628.333" y2="345" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="628.333" y="363" font-size="11.5" fill="#666666" text-anchor="middle" font-weight="400">25</text>
+  <line x1="710" y1="95" x2="710" y2="345" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="710" y="363" font-size="11.5" fill="#666666" text-anchor="middle" font-weight="400">30</text>
+  <text x="208" y="124" font-size="12.5" fill="#191919" text-anchor="end" font-weight="400">Mặc định (còn chỗ)</text>
+  <path d="M220.0 103.0h417.4q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0H220.0z" fill="#f47230"/>
+  <text x="647.4" y="115" font-size="11.5" fill="#191919" text-anchor="start" font-weight="400">25,8</text>
+  <path d="M220.0 121.0h325.9q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0H220.0z" fill="#257de0"/>
+  <text x="555.933" y="133" font-size="11.5" fill="#191919" text-anchor="start" font-weight="400">20,2</text>
+  <text x="208" y="174" font-size="12.5" fill="#191919" text-anchor="end" font-weight="400">Cả kèo đã đầy</text>
+  <path d="M220.0 153.0h281.8q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0H220.0z" fill="#f47230"/>
+  <text x="511.833" y="165" font-size="11.5" fill="#191919" text-anchor="start" font-weight="400">17,5</text>
+  <path d="M220.0 171.0h224.7q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0H220.0z" fill="#257de0"/>
+  <text x="454.667" y="183" font-size="11.5" fill="#191919" text-anchor="start" font-weight="400">14,0</text>
+  <text x="208" y="224" font-size="12.5" fill="#191919" text-anchor="end" font-weight="400">Theo sân</text>
+  <path d="M220.0 203.0h257.3q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0H220.0z" fill="#f47230"/>
+  <text x="487.333" y="215" font-size="11.5" fill="#191919" text-anchor="start" font-weight="400">16,0</text>
+  <path d="M220.0 221.0h167.5q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0H220.0z" fill="#257de0"/>
+  <text x="397.5" y="233" font-size="11.5" fill="#191919" text-anchor="start" font-weight="400">10,5</text>
+  <text x="208" y="274" font-size="12.5" fill="#191919" text-anchor="end" font-weight="400">Quận, trình độ, phí, loại kèo</text>
+  <path d="M220.0 253.0h291.6q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0H220.0z" fill="#f47230"/>
+  <text x="521.633" y="265" font-size="11.5" fill="#191919" text-anchor="start" font-weight="400">18,1</text>
+  <path d="M220.0 271.0h278.6q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0H220.0z" fill="#257de0"/>
+  <text x="508.567" y="283" font-size="11.5" fill="#191919" text-anchor="start" font-weight="400">17,3</text>
+  <text x="208" y="324" font-size="12.5" fill="#191919" text-anchor="end" font-weight="400">Kèo của tôi (host_me)</text>
+  <path d="M220.0 303.0h227.9q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0H220.0z" fill="#f47230"/>
+  <text x="457.933" y="315" font-size="11.5" fill="#191919" text-anchor="start" font-weight="400">14,2</text>
+  <path d="M220.0 321.0h167.5q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0H220.0z" fill="#257de0"/>
+  <text x="397.5" y="333" font-size="11.5" fill="#191919" text-anchor="start" font-weight="400">10,5</text>
+</svg>

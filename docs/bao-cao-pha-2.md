@@ -74,6 +74,8 @@ flowchart LR
 
 ### 4.2. Tải đọc và tải ghi
 
+![Biểu đồ p95 tải đọc của Pha 1 và Pha 2 ở 10, 50 và 100 người](images/tai-doc.svg)
+
 Tải đọc (`read`), latency tính bằng ms:
 
 | Người dùng | Bản | Hoàn tất | RPS | p50 | p95 | p99 |
@@ -86,6 +88,8 @@ Tải đọc (`read`), latency tính bằng ms:
 | 100 | Pha 2 | 3/3 | 65,7 | 18 | 85 | 140 |
 
 RPS hai bản bằng nhau vì mỗi người dùng ảo nghỉ 1–2 giây giữa hai request, server chưa bị đẩy tới giới hạn. Ở 100 người, so trên cùng máy thì p95 giảm từ 110 xuống 87 ms và từ 57 xuống 42 ms. Riêng p99 không giảm đều: một máy giảm từ 110 xuống 73 ms, máy kia là 180 và 190 ms. Lượt Pha 1 không hoàn tất do một kết nối bị ngắt lúc làm nóng, chưa rõ nguyên nhân, nên không tính là lỗi của bản Pha 1.
+
+![Biểu đồ tải ghi: request/giây ở 10, 50, 100 người và độ trễ ở 10 người của Pha 1 và Pha 2](images/tai-ghi.svg)
 
 Tải ghi (`lifecycle-prelogin`: tạo kèo, xin tham gia, duyệt, xem, rút hoặc hủy):
 
@@ -115,6 +119,8 @@ Kịch bản thêm 10 người mỗi giây, mỗi người đăng nhập hai tà
 
 Một client gọi tuần tự 200 lần mỗi kịch bản, dữ liệu hai bản giống nhau, số kết quả trả về trùng khớp:
 
+![Biểu đồ p50 của GET /sessions theo năm kịch bản, Pha 1 và Pha 2](images/get-sessions.svg)
+
 | Kịch bản | p50 Pha 1 | p50 Pha 2 | Thay đổi | p95 Pha 1 | p95 Pha 2 |
 |---|---:|---:|---:|---:|---:|
 | Mặc định (còn chỗ) | 25,8 | 20,2 | −22% | 27,7 | 22,3 |
@@ -129,6 +135,8 @@ Khi 16 client gọi liên tục kịch bản mặc định, thông lượng tăn
 
 Thời gian p50 của riêng hàm `find_group` (ms), kịch bản nhóm hợp lệ nằm cuối danh sách:
 
+![Biểu đồ thời gian ghép nhóm theo số ứng viên, vét cạn và quy hoạch động](images/ghep-nhom.svg)
+
 | Số ứng viên | Vét cạn | Quy hoạch động |
 |---:|---:|---:|
 | 10 | 0,46 | 0,03 |
@@ -141,6 +149,8 @@ Hai cách trả cùng nhóm ở mọi ca đo. Với dữ liệu ngẫu nhiên 20
 ## 5. Nghẽn còn lại và hướng tối ưu
 
 Đo thêm bản Pha 2 ở tải ghi 50 người, thay đổi một yếu tố mỗi lần:
+
+![Biểu đồ request/giây và p50 trên ba máy với synchronous=FULL, synchronous=NORMAL và DB trên RAM](images/ghi-dia.svg)
 
 | Cấu hình | RPS (3 máy) | p50 (3 máy) | CPU server |
 |---|---|---|---|
