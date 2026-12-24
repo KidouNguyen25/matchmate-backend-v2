@@ -1,59 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 350" width="760" height="350" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif">
-  <title id="t">Tải ghi: Pha 1 không chạy nổi từ 50 người, Pha 2 chạy hết</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" width="760" height="330" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif">
+  <title id="t">Thông lượng và độ trễ của tải ghi</title>
   <desc id="d">Thông lượng tải ghi: 10 người Pha 1 26,1 và Pha 2 31,2 request/giây; 50 người Pha 1 không hoàn tất, Pha 2 69,6; 100 người Pha 1 không hoàn tất, Pha 2 68,5. Độ trễ ở 10 người: p50 41 và 18 ms, p95 270 và 58 ms, p99 810 và 77 ms.</desc>
-  <rect width="760" height="350" fill="#ffffff"/>
-  <text x="24" y="30" font-size="16" fill="#191919" text-anchor="start" font-weight="600">Tải ghi: Pha 1 không chạy nổi từ 50 người, Pha 2 chạy hết</text>
-  <text x="24" y="50" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Trung vị ba lần đo</text>
-  <rect x="24" y="64" width="12" height="12" rx="3" fill="#f47230"/>
-  <text x="42" y="74" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">Pha 1</text>
-  <rect x="102" y="64" width="12" height="12" rx="3" fill="#257de0"/>
-  <text x="120" y="74" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">Pha 2</text>
-  <text x="24" y="115" font-size="13" fill="#191919" text-anchor="start" font-weight="600">Request/giây (cao hơn là tốt hơn)</text>
-  <line x1="62" y1="305" x2="364" y2="305" stroke="#c2c2c2" stroke-width="1"/>
-  <text x="54" y="309" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">0</text>
-  <line x1="62" y1="262.5" x2="364" y2="262.5" stroke="#e7e7e7" stroke-width="1"/>
-  <text x="54" y="266.5" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">20</text>
-  <line x1="62" y1="220" x2="364" y2="220" stroke="#e7e7e7" stroke-width="1"/>
-  <text x="54" y="224" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">40</text>
-  <line x1="62" y1="177.5" x2="364" y2="177.5" stroke="#e7e7e7" stroke-width="1"/>
-  <text x="54" y="181.5" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">60</text>
-  <line x1="62" y1="135" x2="364" y2="135" stroke="#e7e7e7" stroke-width="1"/>
-  <text x="54" y="139" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">80</text>
-  <path d="M87.3 305.0V253.5q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V305.0z" fill="#f47230"/>
-  <text x="99.3333" y="243.537" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">26,1</text>
-  <path d="M113.3 305.0V242.7q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V305.0z" fill="#257de0"/>
-  <text x="125.333" y="232.7" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">31,2</text>
-  <text x="112.333" y="323" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">10 người</text>
-  <text transform="translate(204 297) rotate(-90)" font-size="11.5" fill="#666666" stroke="#ffffff" stroke-width="4" paint-order="stroke">không hoàn tất</text>
-  <path d="M214.0 305.0V161.1q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V305.0z" fill="#257de0"/>
-  <text x="226" y="151.1" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">69,6</text>
-  <text x="213" y="323" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">50 người</text>
-  <text transform="translate(304.667 297) rotate(-90)" font-size="11.5" fill="#666666" stroke="#ffffff" stroke-width="4" paint-order="stroke">không hoàn tất</text>
-  <path d="M314.7 305.0V163.4q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V305.0z" fill="#257de0"/>
-  <text x="326.667" y="153.438" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">68,5</text>
-  <text x="313.667" y="323" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">100 người</text>
-  <text x="396" y="115" font-size="13" fill="#191919" text-anchor="start" font-weight="600">Độ trễ ở 10 người, ms (thấp hơn là tốt hơn)</text>
-  <line x1="434" y1="305" x2="736" y2="305" stroke="#c2c2c2" stroke-width="1"/>
-  <text x="426" y="309" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">0</text>
-  <line x1="434" y1="248.333" x2="736" y2="248.333" stroke="#e7e7e7" stroke-width="1"/>
-  <text x="426" y="252.333" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">300</text>
-  <line x1="434" y1="191.667" x2="736" y2="191.667" stroke="#e7e7e7" stroke-width="1"/>
-  <text x="426" y="195.667" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">600</text>
-  <line x1="434" y1="135" x2="736" y2="135" stroke="#e7e7e7" stroke-width="1"/>
-  <text x="426" y="139" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">900</text>
-  <path d="M459.3 305.0V301.3q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V305.0z" fill="#f47230"/>
-  <text x="471.333" y="291.256" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">41</text>
-  <path d="M485.3 305.0V305.0q0 -3.4 3.4 -3.4h17.2q3.4 0 3.4 3.4V305.0z" fill="#257de0"/>
-  <text x="497.333" y="295.6" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">18</text>
-  <text x="484.333" y="323" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">p50</text>
-  <path d="M560.0 305.0V258.0q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V305.0z" fill="#f47230"/>
-  <text x="572" y="248" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">270</text>
-  <path d="M586.0 305.0V298.0q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V305.0z" fill="#257de0"/>
-  <text x="598" y="288.044" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">58</text>
-  <text x="585" y="323" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">p95</text>
-  <path d="M660.7 305.0V156.0q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V305.0z" fill="#f47230"/>
-  <text x="672.667" y="146" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">810</text>
-  <path d="M686.7 305.0V294.5q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V305.0z" fill="#257de0"/>
-  <text x="698.667" y="284.456" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">77</text>
-  <text x="685.667" y="323" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">p99</text>
+  <rect width="760" height="330" fill="#ffffff"/>
+  <text x="24" y="30" font-size="16" fill="#191919" text-anchor="start" font-weight="600">Thông lượng và độ trễ của tải ghi</text>
+  <rect x="24" y="48" width="12" height="12" rx="3" fill="#f47230"/>
+  <text x="42" y="58" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">Pha 1</text>
+  <rect x="102" y="48" width="12" height="12" rx="3" fill="#257de0"/>
+  <text x="120" y="58" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">Pha 2</text>
+  <text x="24" y="97" font-size="13" fill="#191919" text-anchor="start" font-weight="600">Request/giây</text>
+  <line x1="62" y1="287" x2="364" y2="287" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="54" y="291" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">0</text>
+  <line x1="62" y1="244.5" x2="364" y2="244.5" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="54" y="248.5" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">20</text>
+  <line x1="62" y1="202" x2="364" y2="202" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="54" y="206" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">40</text>
+  <line x1="62" y1="159.5" x2="364" y2="159.5" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="54" y="163.5" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">60</text>
+  <line x1="62" y1="117" x2="364" y2="117" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="54" y="121" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">80</text>
+  <path d="M87.3 287.0V235.5q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V287.0z" fill="#f47230"/>
+  <text x="99.3333" y="225.537" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">26,1</text>
+  <path d="M113.3 287.0V224.7q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V287.0z" fill="#257de0"/>
+  <text x="125.333" y="214.7" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">31,2</text>
+  <text x="112.333" y="305" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">10 người</text>
+  <text transform="translate(204 279) rotate(-90)" font-size="11.5" fill="#666666" stroke="#ffffff" stroke-width="4" paint-order="stroke">không hoàn tất</text>
+  <path d="M214.0 287.0V143.1q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V287.0z" fill="#257de0"/>
+  <text x="226" y="133.1" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">69,6</text>
+  <text x="213" y="305" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">50 người</text>
+  <text transform="translate(304.667 279) rotate(-90)" font-size="11.5" fill="#666666" stroke="#ffffff" stroke-width="4" paint-order="stroke">không hoàn tất</text>
+  <path d="M314.7 287.0V145.4q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V287.0z" fill="#257de0"/>
+  <text x="326.667" y="135.438" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">68,5</text>
+  <text x="313.667" y="305" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">100 người</text>
+  <text x="396" y="97" font-size="13" fill="#191919" text-anchor="start" font-weight="600">Độ trễ ở 10 người (ms)</text>
+  <line x1="434" y1="287" x2="736" y2="287" stroke="#c2c2c2" stroke-width="1"/>
+  <text x="426" y="291" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">0</text>
+  <line x1="434" y1="230.333" x2="736" y2="230.333" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="426" y="234.333" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">300</text>
+  <line x1="434" y1="173.667" x2="736" y2="173.667" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="426" y="177.667" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">600</text>
+  <line x1="434" y1="117" x2="736" y2="117" stroke="#e7e7e7" stroke-width="1"/>
+  <text x="426" y="121" font-size="11.5" fill="#666666" text-anchor="end" font-weight="400">900</text>
+  <path d="M459.3 287.0V283.3q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V287.0z" fill="#f47230"/>
+  <text x="471.333" y="273.256" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">41</text>
+  <path d="M485.3 287.0V287.0q0 -3.4 3.4 -3.4h17.2q3.4 0 3.4 3.4V287.0z" fill="#257de0"/>
+  <text x="497.333" y="277.6" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">18</text>
+  <text x="484.333" y="305" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">p50</text>
+  <path d="M560.0 287.0V240.0q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V287.0z" fill="#f47230"/>
+  <text x="572" y="230" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">270</text>
+  <path d="M586.0 287.0V280.0q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V287.0z" fill="#257de0"/>
+  <text x="598" y="270.044" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">58</text>
+  <text x="585" y="305" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">p95</text>
+  <path d="M660.7 287.0V138.0q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V287.0z" fill="#f47230"/>
+  <text x="672.667" y="128" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">810</text>
+  <path d="M686.7 287.0V276.5q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V287.0z" fill="#257de0"/>
+  <text x="698.667" y="266.456" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="400">77</text>
+  <text x="685.667" y="305" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">p99</text>
 </svg>
